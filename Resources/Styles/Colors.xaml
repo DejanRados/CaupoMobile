@@ -1,0 +1,125 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
+
+    <!-- CAUPO LIGHT -->
+
+    <Color x:Key="LightGlobalBackground">#F1F3F1</Color>
+    <Color x:Key="LightHeaderBackground">#44554F</Color>
+    <Color x:Key="LightGlobalFont">#171C17</Color>
+    <Color x:Key="LightGlobalBorder">#C9CFC9</Color>
+    <Color x:Key="LightPrimary">#445545</Color>
+    <Color x:Key="LightPrimaryHover">#5B715C</Color>
+    <Color x:Key="LightPrimaryPressed">#2D392E</Color>
+    <Color x:Key="LightPrimaryForeground">#F1F4F1</Color>
+    <Color x:Key="LightSecondary">#718E84</Color>
+    <Color x:Key="LightSecondaryHover">#C6D2CE</Color>
+    <Color x:Key="LightSecondaryPressed">#AABBB5</Color>
+    <Color x:Key="LightAccent">#5B7170</Color>
+    <Color x:Key="LightCancel">#AEB7AE</Color>
+    <Color x:Key="LightCancelHover">#C9CFC9</Color>
+    <Color x:Key="LightCancelPressed">#939F93</Color>
+    <Color x:Key="LightSelection">#C6D2C7</Color>
+    <Color x:Key="LightSelectionHover">#E3E8E3</Color>
+    <Color x:Key="LightSuccess">#5B715C</Color>
+    <Color x:Key="LightWarning">#A87B35</Color>
+    <Color x:Key="LightNeutralBorder">#C9CFC9</Color>
+    <Color x:Key="LightSurface">#F9FAF9</Color>
+    <Color x:Key="LightControl">#E4E7E4</Color>
+    <Color x:Key="LightMutedForeground">#5C705C</Color>
+    <Color x:Key="LightArticle">#E3E8E6</Color>
+    <Color x:Key="LightArticleHover">#C6D2CE</Color>
+    <Color x:Key="LightHeaderForeground">#F1F4F1</Color>
+    <Color x:Key="LightOutline">#AABBB5</Color>
+    <Color x:Key="LightSidebar">#F1F4F3</Color>
+    <Color x:Key="LightReceipt">#F9FAF9</Color>
+    <Color x:Key="LightInput">#F9FAF9</Color>
+    <Color x:Key="LightPopup">#F9FAF9</Color>
+    <Color x:Key="LightHeaderText">#F1F4F1</Color>
+    <Color x:Key="LightKitchenUndoHeader">#A5353B</Color>
+    <Color x:Key="LightKitchenUndoStamp">#C62828</Color>
+    <Color x:Key="LightShadow">#000000</Color>
+
+    <!-- CAUPO DARK -->
+
+    <Color x:Key="DarkGlobalBackground">#191C1D</Color>
+    <Color x:Key="DarkHeaderBackground">#171C1A</Color>
+    <Color x:Key="DarkGlobalFont">#E3E8E3</Color>
+    <Color x:Key="DarkGlobalBorder">#44554F</Color>
+    <Color x:Key="DarkPrimary">#5B715C</Color>
+    <Color x:Key="DarkPrimaryHover">#718E72</Color>
+    <Color x:Key="DarkPrimaryPressed">#445545</Color>
+    <Color x:Key="DarkPrimaryForeground">#F1F4F1</Color>
+    <Color x:Key="DarkSecondary">#718E84</Color>
+    <Color x:Key="DarkSecondaryHover">#44554F</Color>
+    <Color x:Key="DarkSecondaryPressed">#2D3935</Color>
+    <Color x:Key="DarkAccent">#8EA4A3</Color>
+    <Color x:Key="DarkCancel">#44554F</Color>
+    <Color x:Key="DarkCancelHover">#5B716A</Color>
+    <Color x:Key="DarkCancelPressed">#2D3935</Color>
+    <Color x:Key="DarkSelection">#445545</Color>
+    <Color x:Key="DarkSelectionHover">#2D3935</Color>
+    <Color x:Key="DarkSuccess">#8EA48F</Color>
+    <Color x:Key="DarkWarning">#D5AA65</Color>
+    <Color x:Key="DarkNeutralBorder">#44554F</Color>
+    <Color x:Key="DarkSurface">#181B18</Color>
+    <Color x:Key="DarkControl">#2F372F</Color>
+    <Color x:Key="DarkMutedForeground">#AABBB5</Color>
+    <Color x:Key="DarkArticle">#2D3935</Color>
+    <Color x:Key="DarkArticleHover">#44554F</Color>
+    <Color x:Key="DarkHeaderForeground">#F1F4F1</Color>
+    <Color x:Key="DarkOutline">#5B716A</Color>
+    <Color x:Key="DarkSidebar">#171C1A</Color>
+    <Color x:Key="DarkReceipt">#181B18</Color>
+    <Color x:Key="DarkInput">#2F372F</Color>
+    <Color x:Key="DarkPopup">#2D3935</Color>
+    <Color x:Key="DarkHeaderText">#F1F4F1</Color>
+    <Color x:Key="DarkKitchenUndoHeader">#872F35</Color>
+    <Color x:Key="DarkKitchenUndoStamp">#F0444F</Color>
+    <Color x:Key="DarkShadow">#000000</Color>
+
+    <!-- CAUPO COMMON -->
+
+    <Color x:Key="Destructive">#C62828</Color>
+    <Color x:Key="DestructiveHover">#B55B60</Color>
+    <Color x:Key="DestructivePressed">#78343A</Color>
+
+    <!-- MAUI COMPATIBILITY -->
+
+    <Color x:Key="Primary">#445545</Color>
+    <Color x:Key="PrimaryDark">#5B715C</Color>
+    <Color x:Key="PrimaryDarkText">#F1F4F1</Color>
+    <Color x:Key="Secondary">#718E84</Color>
+    <Color x:Key="SecondaryDarkText">#E3E8E3</Color>
+    <Color x:Key="Tertiary">#5B7170</Color>
+
+    <Color x:Key="White">#FFFFFF</Color>
+    <Color x:Key="Black">#000000</Color>
+    <Color x:Key="Magenta">#445545</Color>
+    <Color x:Key="MidnightBlue">#171C17</Color>
+    <Color x:Key="OffBlack">#191C1D</Color>
+
+    <Color x:Key="Gray100">#E3E8E3</Color>
+    <Color x:Key="Gray200">#C9CFC9</Color>
+    <Color x:Key="Gray300">#AEB7AE</Color>
+    <Color x:Key="Gray400">#939F93</Color>
+    <Color x:Key="Gray500">#718E84</Color>
+    <Color x:Key="Gray600">#44554F</Color>
+    <Color x:Key="Gray900">#2F372F</Color>
+    <Color x:Key="Gray950">#171C17</Color>
+
+    <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}"/>
+    <SolidColorBrush x:Key="SecondaryBrush" Color="{StaticResource Secondary}"/>
+    <SolidColorBrush x:Key="TertiaryBrush" Color="{StaticResource Tertiary}"/>
+    <SolidColorBrush x:Key="WhiteBrush" Color="{StaticResource White}"/>
+    <SolidColorBrush x:Key="BlackBrush" Color="{StaticResource Black}"/>
+    <SolidColorBrush x:Key="Gray100Brush" Color="{StaticResource Gray100}"/>
+    <SolidColorBrush x:Key="Gray200Brush" Color="{StaticResource Gray200}"/>
+    <SolidColorBrush x:Key="Gray300Brush" Color="{StaticResource Gray300}"/>
+    <SolidColorBrush x:Key="Gray400Brush" Color="{StaticResource Gray400}"/>
+    <SolidColorBrush x:Key="Gray500Brush" Color="{StaticResource Gray500}"/>
+    <SolidColorBrush x:Key="Gray600Brush" Color="{StaticResource Gray600}"/>
+    <SolidColorBrush x:Key="Gray900Brush" Color="{StaticResource Gray900}"/>
+    <SolidColorBrush x:Key="Gray950Brush" Color="{StaticResource Gray950}"/>
+
+</ResourceDictionary>

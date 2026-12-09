@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:CaupoMobile.ViewModels"
+             x:Class="CaupoMobile.Views.SettingsPage"
+             x:DataType="vm:SettingsViewModel"
+             Title="Podešavanje">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="16,12" Spacing="16">
+
+            <!-- QR SKENER -->
+
+            <Border HeightRequest="240" StrokeThickness="0" StrokeShape="RoundRectangle 8" Padding="0">
+                <Grid x:Name="CameraHost">
+                    <Label x:Name="CameraStatus" Text="Pokretanje kamere..."
+                           HorizontalOptions="Center" VerticalOptions="Center"
+                           HorizontalTextAlignment="Center" Style="{StaticResource MutedLabelStyle}" Margin="12"/>
+                </Grid>
+            </Border>
+
+            <!-- PODACI SERVERA -->
+
+            <VerticalStackLayout x:Name="ServerFields" Spacing="6">
+
+                <Label Text="IP adresa"/>
+
+                <Border Padding="8,0" BackgroundColor="{AppThemeBinding Light={StaticResource LightInput}, Dark={StaticResource DarkInput}}">
+                    <Entry Text="{Binding IpAddress}" Keyboard="Url" MaxLength="15"
+                           IsTextPredictionEnabled="False" IsSpellCheckEnabled="False" ReturnType="Next"/>
+                </Border>
+
+                <Label Text="Port" Margin="0,6,0,0"/>
+
+                <Border Padding="8,0" BackgroundColor="{AppThemeBinding Light={StaticResource LightInput}, Dark={StaticResource DarkInput}}">
+                    <Entry Text="{Binding Port}" Keyboard="Numeric" MaxLength="5" ReturnType="Done"/>
+                </Border>
+
+            </VerticalStackLayout>
+
+            <!-- TEMA -->
+
+            <VerticalStackLayout x:Name="ThemeFields" Spacing="6">
+
+                <Label Text="Tema"/>
+
+                <Border Padding="8,0" BackgroundColor="{AppThemeBinding Light={StaticResource LightInput}, Dark={StaticResource DarkInput}}">
+                    <Picker ItemsSource="{Binding Themes}" SelectedItem="{Binding Tema}"/>
+                </Border>
+
+            </VerticalStackLayout>
+
+            <!-- AKCIJE -->
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <Button x:Name="TestButton" Grid.Column="0" Text="Test"
+                        Style="{StaticResource SecondaryButtonStyle}" Clicked="Test_Clicked"/>
+
+                <Button x:Name="SaveButton" Grid.Column="1" Text="Sačuvaj"
+                        Style="{StaticResource PrimaryButtonStyle}" Clicked="Save_Clicked"/>
+            </Grid>
+
+            <!-- STATUS -->
+
+            <ActivityIndicator x:Name="ConnectionProgress" IsRunning="False" IsVisible="False"/>
+
+            <Label Text="{Binding StatusMessage}" HorizontalTextAlignment="Center" FontSize="13"/>
+
+        </VerticalStackLayout>
+    </ScrollView>
+
+</ContentPage>

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:CaupoMobile.ViewModels"
+             x:Class="CaupoMobile.Views.LoginPage"
+             x:DataType="vm:LoginViewModel"
+             Shell.NavBarIsVisible="False"
+             Shell.TabBarIsVisible="False">
+
+    <Grid RowDefinitions="*,*" Padding="24,12">
+
+        <!-- LOGO -->
+
+        <Image Grid.Row="0" Source="{AppThemeBinding Light=caupo_logo_dark.png, Dark=caupo_logo_light.png}"
+               Aspect="AspectFit" WidthRequest="240" HeightRequest="50"
+               HorizontalOptions="Center" VerticalOptions="Center"/>
+
+        <!-- PRIJAVA -->
+
+        <ScrollView Grid.Row="1" Margin="0,0,0,64">
+
+            <VerticalStackLayout HorizontalOptions="Center" WidthRequest="260" Spacing="16">
+
+                <Grid RowDefinitions="Auto,1" RowSpacing="0">
+
+                    <Entry x:Name="PasswordEntry" Grid.Row="0" Text="{Binding Password}" Placeholder="Lozinka"
+                           BackgroundColor="Transparent"
+                           TextColor="{AppThemeBinding Light={StaticResource LightGlobalFont}, Dark={StaticResource DarkGlobalFont}}"
+                           IsPassword="True" Keyboard="Text" FontSize="22" HeightRequest="48"
+                           HorizontalTextAlignment="Center" IsTextPredictionEnabled="False"
+                           IsSpellCheckEnabled="False" ReturnType="Go"
+                           IsEnabled="{Binding CanInteract}" Completed="Login_Clicked">
+
+                        <Entry.Triggers>
+                            <Trigger TargetType="Entry" Property="IsFocused" Value="True">
+                                <Setter Property="Placeholder" Value=""/>
+                            </Trigger>
+                        </Entry.Triggers>
+
+                    </Entry>
+
+                    <BoxView Grid.Row="1"
+                             Color="{AppThemeBinding Light={StaticResource LightPrimary}, Dark={StaticResource DarkPrimary}}"/>
+
+                </Grid>
+
+                <Button Text="Prijava" Style="{StaticResource PrimaryButtonStyle}"
+                        HeightRequest="50" FontSize="18"
+                        IsEnabled="{Binding CanInteract}" Clicked="Login_Clicked"/>
+
+                <Grid RowDefinitions="28,Auto" RowSpacing="6">
+                    <ActivityIndicator Grid.Row="0" IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}"/>
+                    <Label Grid.Row="1" Text="{Binding StatusMessage}" FontSize="14" HorizontalTextAlignment="Center"/>
+                </Grid>
+
+            </VerticalStackLayout>
+
+        </ScrollView>
+
+        <!-- PODEŠAVANJE -->
+
+        <Button Grid.Row="1" Text="&#x2699;&#xFE0E;" FontSize="30"
+                WidthRequest="56" HeightRequest="56" CornerRadius="28" Padding="0"
+                HorizontalOptions="End" VerticalOptions="End" Margin="0,0,0,4"
+                Style="{StaticResource SecondaryButtonStyle}"
+                SemanticProperties.Description="Podešavanje"
+                IsEnabled="{Binding CanInteract}" Clicked="Settings_Clicked"/>
+
+    </Grid>
+
+</ContentPage>

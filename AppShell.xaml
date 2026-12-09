@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Shell xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+       xmlns:local="clr-namespace:CaupoMobile"
+       xmlns:views="clr-namespace:CaupoMobile.Views"
+       x:Class="CaupoMobile.AppShell"
+       FlyoutBehavior="Disabled"
+       Shell.TabBarIsVisible="False">
+
+    <FlyoutItem x:Name="SettingsItem" Route="settings">
+        <ShellContent Title="Podešavanje" ContentTemplate="{DataTemplate views:SettingsPage}" Route="settingsPage"/>
+    </FlyoutItem>
+
+    <FlyoutItem x:Name="LoginItem" Route="login">
+        <ShellContent Title="Prijava" ContentTemplate="{DataTemplate views:LoginPage}" Route="loginPage"/>
+    </FlyoutItem>
+
+    <FlyoutItem x:Name="MainItem" Route="main">
+        <ShellContent Title="Caupo" ContentTemplate="{DataTemplate local:MainPage}" Route="mainPage"/>
+    </FlyoutItem>
+
+</Shell>
