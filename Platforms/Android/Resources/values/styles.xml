@@ -1,0 +1,11 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="Caupo.SplashTheme" parent="Maui.SplashTheme">
+    <item name="android:statusBarColor">#191C1D</item>
+    <item name="android:navigationBarColor">#191C1D</item>
+    <item name="android:navigationBarDividerColor">#191C1D</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
+    <item name="android:enforceNavigationBarContrast">false</item>
+  </style>
+</resources>

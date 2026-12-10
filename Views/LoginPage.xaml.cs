@@ -1,5 +1,6 @@
 using Android.Content.Res;
 using Android.Widget;
+using Microsoft.Maui;
 using Microsoft.Maui.Platform;
 using CaupoMobile.ViewModels;
 
@@ -14,6 +15,7 @@ public partial class LoginPage : ContentPage
         InitializeComponent();
         BindingContext = _viewModel;
 
+        PasswordEntry.Focused += PasswordEntry_Focused;
         PasswordEntry.HandlerChanged += (_, _) => ApplyPasswordAppearance();
 
         PasswordEntry.PropertyChanged += (_, e) =>
@@ -28,6 +30,15 @@ public partial class LoginPage : ContentPage
         base.OnAppearing();
         _viewModel.Reset();
         ApplyPasswordAppearance();
+    }
+
+    private void PasswordEntry_Focused(object? sender, FocusEventArgs e)
+    {
+        PasswordEntry.Dispatcher.Dispatch(async () =>
+        {
+            if (PasswordEntry.IsFocused && PasswordEntry.IsEnabled && !PasswordEntry.IsSoftInputShowing())
+                await PasswordEntry.ShowSoftInputAsync(CancellationToken.None);
+        });
     }
 
     private void ApplyPasswordAppearance()

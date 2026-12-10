@@ -1,23 +1,55 @@
-﻿namespace CaupoMobile;
+﻿using CaupoMobile.Services;
+using CaupoMobile.ViewModels;
+
+namespace CaupoMobile;
 
 public partial class MainPage : ContentPage
 {
-	int count = 0;
+    private readonly MainViewModel _viewModel = new();
 
-	public MainPage()
-	{
-		InitializeComponent();
-	}
+    public MainPage()
+    {
+        InitializeComponent();
 
-	private void OnCounterClicked(object? sender, EventArgs e)
-	{
-		count++;
+        BindingContext = _viewModel;
 
-		if (count == 1)
-			CounterBtn.Text = $"Clicked {count} time";
-		else
-			CounterBtn.Text = $"Clicked {count} times";
+        _viewModel.SessionExpired += ShowLogin;
+    }
 
-		SemanticScreenReader.Announce(CounterBtn.Text);
-	}
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+
+        await LoadArticlesAsync();
+    }
+
+    private async Task LoadArticlesAsync()
+    {
+        await _viewModel.LoadAsync();
+
+        if (!CaupoSession.IsAuthenticated)
+            ShowLogin();
+    }
+
+    private static void ShowLogin()
+    {
+        if (Shell.Current is AppShell shell)
+            shell.ShowLogin();
+    }
+
+    private void ArticleType_Clicked(object? sender, EventArgs e)
+    {
+        if (sender is not Button button || !int.TryParse(button.CommandParameter?.ToString(), out int type))
+            return;
+
+        if (_viewModel.SelectedType == type)
+            return;
+
+        _viewModel.SelectedType = type;
+    }
+
+    private async void Retry_Clicked(object? sender, EventArgs e)
+    {
+        await LoadArticlesAsync();
+    }
 }

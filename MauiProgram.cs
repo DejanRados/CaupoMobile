@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
 using ZXing.Net.Maui.Controls;
+using CaupoMobile.Controls;
+using CaupoMobile.Handlers;
 
 namespace CaupoMobile;
 
@@ -11,6 +13,10 @@ public static class MauiProgram
 
         builder.UseMauiApp<App>()
             .UseBarcodeReader()
+            .ConfigureMauiHandlers(handlers =>
+            {
+                handlers.AddHandler<NativeArticlesView, NativeArticlesViewHandler>();
+            })
             .ConfigureFonts(fonts =>
             {
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");

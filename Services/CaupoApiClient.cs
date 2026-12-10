@@ -1,8 +1,12 @@
 ﻿using System.Diagnostics;
+using System.Net;
 using System.Net.Http;
+using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Maui.ApplicationModel;
 
 namespace CaupoMobile.Services;
@@ -41,8 +45,6 @@ public static class CaupoApiClient
         if (!ConnectionSettings.IsValidIP(ip) || port is < 1 or > 65535)
             throw new ArgumentException("Neispravna adresa servera.");
 
-        byte[]? trustedFingerprint = string.IsNullOrEmpty(fingerprint) ? null : Convert.FromHexString(fingerprint);
-
         var handler = new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
@@ -50,7 +52,24 @@ public static class CaupoApiClient
             ConnectTimeout = TimeSpan.FromSeconds(5)
         };
 
-        handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
+        handler.SslOptions.RemoteCertificateValidationCallback = CreateCertificateValidator(fingerprint, certificateAccepted);
+
+        return new HttpClient(handler)
+        {
+            BaseAddress = new Uri($"https://{ip.Trim()}:{port}/"),
+            Timeout = TimeSpan.FromSeconds(10)
+        };
+    }
+
+    // =====================================================
+    // SIGURNOSNA PROVJERA CERTIFIKATA
+    // =====================================================
+
+    private static RemoteCertificateValidationCallback CreateCertificateValidator(string fingerprint, Action<string>? certificateAccepted = null)
+    {
+        byte[]? trustedFingerprint = string.IsNullOrEmpty(fingerprint) ? null : Convert.FromHexString(fingerprint);
+
+        return (_, certificate, _, _) =>
         {
             if (certificate is not X509Certificate2 cert)
                 return false;
@@ -69,13 +88,41 @@ public static class CaupoApiClient
             certificateAccepted?.Invoke(Convert.ToHexString(actualFingerprint));
             return true;
         };
-
-        return new HttpClient(handler)
-        {
-            BaseAddress = new Uri($"https://{ip.Trim()}:{port}/"),
-            Timeout = TimeSpan.FromSeconds(10)
-        };
     }
+
+    // =====================================================
+    // SIGNALR KONEKCIJA
+    // =====================================================
+
+    public static HubConnection CreateUpdatesConnection(Uri baseAddress, string token, string fingerprint)
+    {
+        if (baseAddress.Scheme != Uri.UriSchemeHttps || !ConnectionSettings.IsValidFingerprint(fingerprint))
+            throw new ArgumentException("Neispravni sigurnosni podaci servera.");
+
+        if (token.Length != 64 || !token.All(char.IsAsciiHexDigit))
+            throw new ArgumentException("Neispravan token sesije.");
+
+        var validator = CreateCertificateValidator(fingerprint);
+
+        return new HubConnectionBuilder()
+            .WithUrl(new Uri(baseAddress, "hub"), options =>
+            {
+                options.Transports = HttpTransportType.WebSockets;
+                options.SkipNegotiation = true;
+                options.AccessTokenProvider = () => Task.FromResult<string?>(token);
+
+                options.WebSocketConfiguration = socket =>
+                {
+                    socket.Proxy = new WebProxy();
+                    socket.RemoteCertificateValidationCallback = validator;
+                };
+            })
+            .Build();
+    }
+
+    // =====================================================
+    // TESTIRANJE VEZE
+    // =====================================================
 
     public static async Task<(bool Success, string Message, string Fingerprint)> TestConnectionAsync(string ip, int port, string fingerprint)
     {

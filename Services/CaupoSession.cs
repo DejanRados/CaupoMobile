@@ -2,12 +2,18 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Microsoft.AspNetCore.SignalR.Client;
 
 namespace CaupoMobile.Services;
 
 public static class CaupoSession
 {
+    private static CancellationTokenSource? _lifetime;
+
     public static HttpClient? Client { get; private set; }
+    public static HubConnection? Updates { get; private set; }
+    public static CancellationToken Lifetime => _lifetime?.Token ?? new CancellationToken(true);
+
     public static string Token { get; private set; } = string.Empty;
     public static int IdRadnika { get; private set; }
     public static string Radnik { get; private set; } = string.Empty;
@@ -92,11 +98,16 @@ public static class CaupoSession
 
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
+            var updates = CaupoApiClient.CreateUpdatesConnection(client.BaseAddress!, token, ConnectionSettings.Fingerprint);
+
+            _lifetime = new CancellationTokenSource();
+
             Token = token;
             IdRadnika = idRadnika;
             Radnik = radnik;
             Dozvole = dozvole;
 
+            Updates = updates;
             Client = client;
             client = null;
 
@@ -127,11 +138,39 @@ public static class CaupoSession
 
     public static void Clear()
     {
-        Client?.Dispose();
+        var client = Client;
+        var updates = Updates;
+        var lifetime = _lifetime;
+
         Client = null;
+        Updates = null;
+        _lifetime = null;
+
         Token = string.Empty;
         IdRadnika = 0;
         Radnik = string.Empty;
         Dozvole = null;
+
+        lifetime?.Cancel();
+        client?.Dispose();
+
+        _ = DisposeUpdatesAsync(updates, lifetime);
+    }
+
+    private static async Task DisposeUpdatesAsync(HubConnection? updates, CancellationTokenSource? lifetime)
+    {
+        try
+        {
+            if (updates != null)
+                await updates.DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[CAUPO SIGNALR] Zatvaranje veze: {ex}");
+        }
+        finally
+        {
+            lifetime?.Dispose();
+        }
     }
 }
