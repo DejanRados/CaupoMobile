@@ -2,7 +2,9 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:CaupoMobile.ViewModels"
+             xmlns:models="clr-namespace:CaupoMobile.Models"
              xmlns:controls="clr-namespace:CaupoMobile.Controls"
+             xmlns:views="clr-namespace:CaupoMobile.Views"
              x:Class="CaupoMobile.MainPage"
              x:DataType="vm:MainViewModel"
              Shell.NavBarIsVisible="False"
@@ -27,7 +29,8 @@
 
             <!-- STAVKE RACUNA I UKUPNO -->
 
-            <Border Grid.Row="1" Style="{StaticResource ReceiptBorderStyle}" Padding="0">
+            <Border x:Name="ReceiptPanel" Grid.Row="1" x:DataType="vm:OrderDraftViewModel"
+                    Style="{StaticResource ReceiptBorderStyle}" Padding="0">
 
                 <Grid RowDefinitions="26,*,1,34" RowSpacing="0">
 
@@ -40,8 +43,41 @@
 
                     </Grid>
 
-                    <Label Grid.Row="1" Text="Nema stavki" Style="{StaticResource MutedLabelStyle}"
-                           HorizontalOptions="Center" VerticalOptions="Center"/>
+                    <CollectionView Grid.Row="1" ItemsSource="{Binding Stavke}" SelectionMode="None"
+                                    ItemSizingStrategy="MeasureAllItems" ItemsUpdatingScrollMode="KeepLastItemInView">
+
+                        <CollectionView.EmptyView>
+                            <Grid>
+                                <Label Text="Nema stavki" Style="{StaticResource MutedLabelStyle}"
+                                       HorizontalOptions="Center" VerticalOptions="Center"/>
+                            </Grid>
+                        </CollectionView.EmptyView>
+
+                        <CollectionView.ItemTemplate>
+                            <DataTemplate x:DataType="models:StavkaNarudzbe">
+
+                                <controls:ReceiptRow ColumnDefinitions="*,60,72" RowDefinitions="32,Auto" Padding="6,0"
+                                                     RowTapped="ReceiptItem_Tapped" RowLongPressed="ReceiptItem_LongPressed">
+
+                                    <Label Text="{Binding Naziv}" FontSize="13" LineBreakMode="TailTruncation"
+                                           VerticalTextAlignment="Center" InputTransparent="True"/>
+
+                                    <Label Grid.Column="1" Text="{Binding Kolicina}" FontSize="13"
+                                           HorizontalTextAlignment="End" VerticalTextAlignment="Center" InputTransparent="True"/>
+
+                                    <Label Grid.Column="2" Text="{Binding PrikazIznosa}" FontSize="13"
+                                           HorizontalTextAlignment="End" VerticalTextAlignment="Center" InputTransparent="True"/>
+
+                                    <Label Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Napomena}" IsVisible="{Binding ImaNapomenu}"
+                                           Style="{StaticResource MutedLabelStyle}" FontSize="11" FontAttributes="Italic"
+                                           LineBreakMode="WordWrap" Margin="0,0,0,5" InputTransparent="True"/>
+
+                                </controls:ReceiptRow>
+
+                            </DataTemplate>
+                        </CollectionView.ItemTemplate>
+
+                    </CollectionView>
 
                     <BoxView Grid.Row="2" Color="{AppThemeBinding Light={StaticResource LightControl}, Dark={StaticResource DarkControl}}"/>
 
@@ -49,7 +85,7 @@
 
                         <Label Text="Ukupno:" FontSize="17" FontAttributes="Bold" VerticalTextAlignment="Center"/>
 
-                        <Label Grid.Column="1" Text="0,00" FontSize="22" FontAttributes="Bold"
+                        <Label Grid.Column="1" Text="{Binding PrikazUkupno}" FontSize="22" FontAttributes="Bold"
                                HorizontalTextAlignment="End" VerticalTextAlignment="Center"/>
 
                     </Grid>
@@ -60,22 +96,25 @@
 
             <!-- NARUDZBE, KOLICINA I RACUN -->
 
-            <Grid Grid.Row="2" ColumnDefinitions="*,36,34,36,*" ColumnSpacing="4" ZIndex="1">
+            <Grid x:Name="QuantityPanel" Grid.Row="2" x:DataType="vm:OrderDraftViewModel"
+                  ColumnDefinitions="*,36,34,36,*" ColumnSpacing="4" ZIndex="1">
 
-                <Button Text="Narudžbe" FontSize="12" Padding="4,0" IsEnabled="False"
+                <Button Text="Narudžbe" FontSize="12" Padding="4,0" Clicked="Orders_Clicked"
                         MinimumHeightRequest="42" HeightRequest="42" Style="{StaticResource PrimaryButtonStyle}"/>
 
-                <Button Grid.Column="1" Text="−" FontSize="22" Padding="0" IsEnabled="False"
+                <Button Grid.Column="1" Text="−" FontSize="22" Padding="0"
+                        IsEnabled="{Binding MozeSmanjitiKolicinu}" Clicked="DecreaseQuantity_Clicked"
                         MinimumWidthRequest="0" MinimumHeightRequest="42" HeightRequest="42" Style="{StaticResource SecondaryButtonStyle}"/>
 
                 <Border Grid.Column="2" Padding="0" StrokeShape="RoundRectangle 6"
                         BackgroundColor="{AppThemeBinding Light={StaticResource LightInput}, Dark={StaticResource DarkInput}}">
 
-                    <Label Text="1" FontSize="16" FontAttributes="Bold" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"/>
+                    <Label Text="{Binding KolicinaZaUnos}" FontSize="16" FontAttributes="Bold"
+                           HorizontalTextAlignment="Center" VerticalTextAlignment="Center"/>
 
                 </Border>
 
-                <Button Grid.Column="3" Text="+" FontSize="22" Padding="0" IsEnabled="False"
+                <Button Grid.Column="3" Text="+" FontSize="22" Padding="0" Clicked="IncreaseQuantity_Clicked"
                         MinimumWidthRequest="0" MinimumHeightRequest="42" HeightRequest="42" Style="{StaticResource SecondaryButtonStyle}"/>
 
                 <Button Grid.Column="4" Text="Račun" FontSize="12" Padding="4,0" IsEnabled="False"
@@ -157,6 +196,10 @@
             </Border>
 
         </Grid>
+
+        <!-- SALE I STOLOVI -->
+
+        <views:OrdersView x:Name="OrdersOverlay" IsVisible="False" ZIndex="200"/>
 
     </Grid>
 

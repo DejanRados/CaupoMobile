@@ -7,19 +7,19 @@
              Shell.NavBarIsVisible="False"
              Shell.TabBarIsVisible="False">
 
-    <Grid RowDefinitions="*,*" Padding="24,12">
+    <Grid RowDefinitions="1*,2*" Padding="24,12">
 
         <!-- LOGO -->
 
         <Image Grid.Row="0" Source="{AppThemeBinding Light=caupo_logo_dark.png, Dark=caupo_logo_light.png}"
-               Aspect="AspectFit" WidthRequest="240" HeightRequest="50"
+               Aspect="AspectFit" WidthRequest="200" HeightRequest="50"
                HorizontalOptions="Center" VerticalOptions="Center"/>
 
         <!-- PRIJAVA -->
 
-        <ScrollView Grid.Row="1" Margin="0,0,0,64">
+       
 
-            <VerticalStackLayout HorizontalOptions="Center" WidthRequest="260" Spacing="16">
+            <VerticalStackLayout Grid.Row="1"  HorizontalOptions="Center" WidthRequest="260" Spacing="16">
 
                 <Grid RowDefinitions="Auto,1" RowSpacing="0">
 
@@ -55,7 +55,7 @@
 
             </VerticalStackLayout>
 
-        </ScrollView>
+       
 
         <!-- PODEŠAVANJE -->
 

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="CaupoMobile.Views.OrdersView"
+             BackgroundColor="{AppThemeBinding Light={StaticResource LightGlobalBackground}, Dark={StaticResource DarkGlobalBackground}}">
+
+    <ContentView.Resources>
+
+        <Style x:Key="FreeTableStyle" TargetType="Border" BasedOn="{StaticResource ReceiptBorderStyle}">
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource LightSecondaryHover}, Dark={StaticResource DarkSecondaryHover}}"/>
+            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource LightPrimary}, Dark={StaticResource DarkPrimary}}"/>
+            <Setter Property="StrokeThickness" Value="2"/>
+            <Setter Property="Padding" Value="3"/>
+            <Setter Property="StrokeShape" Value="RoundRectangle 7"/>
+        </Style>
+
+        <Style x:Key="OccupiedTableStyle" TargetType="Border" BasedOn="{StaticResource FreeTableStyle}">
+            <Setter Property="Stroke" Value="#E53935"/>
+        </Style>
+
+        <Style x:Key="TableFooterLineStyle" TargetType="BoxView">
+            <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource LightCancel}, Dark={StaticResource DarkCancel}}"/>
+        </Style>
+
+        <Style x:Key="SalaTabStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+            <Setter Property="BorderWidth" Value="0"/>
+        </Style>
+
+        <Style x:Key="SelectedSalaTabStyle" TargetType="Button" BasedOn="{StaticResource SalaTabStyle}">
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource LightPrimaryPressed}, Dark={StaticResource DarkPrimaryPressed}}"/>
+        </Style>
+
+    </ContentView.Resources>
+
+    <Grid RowDefinitions="44,Auto,*,Auto" RowSpacing="5" Padding="5,0,5,5">
+
+        <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="6">
+
+            <Button Text="‹" FontSize="26" Padding="0" MinimumHeightRequest="0" MinimumWidthRequest="0"
+                    Style="{StaticResource SecondaryButtonStyle}" Clicked="Back_Clicked"/>
+
+            <Label Grid.Column="1" Text="Narudžbe" FontSize="17" FontAttributes="Bold" VerticalTextAlignment="Center"/>
+
+            <Label Grid.Column="2" x:Name="WaiterLabel" FontSize="12" VerticalTextAlignment="Center" MaxLines="1"/>
+
+        </Grid>
+
+        <ScrollView Grid.Row="1" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+            <HorizontalStackLayout x:Name="SalaTabs" Spacing="5"/>
+        </ScrollView>
+
+        <Grid x:Name="MapViewport" Grid.Row="2" SizeChanged="MapViewport_SizeChanged">
+
+            <ScrollView x:Name="MapScroll" Orientation="Both">
+                <AbsoluteLayout x:Name="MapExtent" HorizontalOptions="Start" VerticalOptions="Start">
+                    <AbsoluteLayout x:Name="TableCanvas" AnchorX="0" AnchorY="0"/>
+                </AbsoluteLayout>
+            </ScrollView>
+
+            <Label x:Name="StatusLabel" IsVisible="False" HorizontalOptions="Center" VerticalOptions="Center"
+                   HorizontalTextAlignment="Center" Style="{StaticResource MutedLabelStyle}"/>
+
+            <VerticalStackLayout x:Name="LoadingPanel" IsVisible="False" HorizontalOptions="Center" VerticalOptions="Center" Spacing="10">
+                <ActivityIndicator x:Name="LoadingIndicator" WidthRequest="36" HeightRequest="36" HorizontalOptions="Center"/>
+                <Label Text="Učitavam sale i stolove" FontSize="13" HorizontalTextAlignment="Center"/>
+            </VerticalStackLayout>
+
+        </Grid>
+
+        <Label x:Name="SelectedLabel" Grid.Row="3" IsVisible="False" FontSize="13" Padding="6,4"
+               HorizontalTextAlignment="Center" Style="{StaticResource MutedLabelStyle}"/>
+
+    </Grid>
+
+</ContentView>
