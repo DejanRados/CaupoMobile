@@ -20,6 +20,7 @@
 
     <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
         <AndroidPackageFormats>apk</AndroidPackageFormats>
+        <EnableMauiIncrementalHotReload>false</EnableMauiIncrementalHotReload>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)' == 'Release'">
@@ -61,6 +62,9 @@
         <Generator>MSBuild:Compile</Generator>
       </MauiXaml>
       <MauiXaml Update="Views\OrdersView.xaml">
+        <Generator>MSBuild:Compile</Generator>
+      </MauiXaml>
+      <MauiXaml Update="Views\OrderView.xaml">
         <Generator>MSBuild:Compile</Generator>
       </MauiXaml>
       <MauiXaml Update="Views\SettingsPage.xaml">

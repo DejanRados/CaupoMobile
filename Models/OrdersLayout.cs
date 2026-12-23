@@ -29,3 +29,12 @@ public sealed class ZauzetiSto
     public string? Konobar { get; set; }
     public decimal Total { get; set; }
 }
+
+public sealed record OrderWaiter(int IdRadnika, string Radnik);
+
+public sealed record OrderApprovalReply(bool Success, string Message, Guid? RequestId);
+
+public sealed record OrderApprovalNotice(Guid RequestId, string SourceWaiter, string SourceSala, string SourceTable,
+    string TargetSala, string TargetTable, decimal Amount, int TimeoutSeconds, bool IsWaiterTransfer);
+
+public sealed record OrderApprovalResult(Guid RequestId, string Status, string Message, bool IsWaiterTransfer);

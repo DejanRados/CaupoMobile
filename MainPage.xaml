@@ -201,6 +201,73 @@
 
         <views:OrdersView x:Name="OrdersOverlay" IsVisible="False" ZIndex="200"/>
 
+        <!-- NOTIFIKACIJE -->
+
+        <Grid x:Name="MergeOverlay" IsVisible="False" ZIndex="300" BackgroundColor="#80000000">
+
+            <!-- ZAHTJEV ZA POTVRDU -->
+
+            <Border x:Name="MergeRequestCard" Style="{StaticResource CardStyle}" IsVisible="False"
+                    HorizontalOptions="Center" VerticalOptions="Center" Margin="16" MaximumWidthRequest="340" Padding="16">
+
+                <VerticalStackLayout Spacing="12">
+
+                    <Label x:Name="MergeRequestTitle" Text="Spajanje narudžbi" FontAttributes="Bold" FontSize="18"/>
+                    <Label x:Name="MergeRequestText" FontSize="15" LineBreakMode="WordWrap"/>
+
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Iznos narudžbe" FontSize="13" VerticalTextAlignment="Center"/>
+                        <Label Grid.Column="1" x:Name="MergeRequestAmount" FontSize="20" FontAttributes="Bold"/>
+                    </Grid>
+
+                    <Label x:Name="MergeStatus" IsVisible="False" FontSize="12" HorizontalTextAlignment="Center"/>
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button x:Name="RejectMergeButton" Text="Odbij" Style="{StaticResource DestructiveButtonStyle}" Clicked="RejectMerge_Clicked"/>
+                        <Button Grid.Column="1" x:Name="AcceptMergeButton" Text="Prihvati" Style="{StaticResource PrimaryButtonStyle}" Clicked="AcceptMerge_Clicked"/>
+                    </Grid>
+
+                </VerticalStackLayout>
+
+            </Border>
+
+            <!-- REZULTAT ZAHTJEVA -->
+
+            <Border x:Name="MergeResultCard" Style="{StaticResource CardStyle}" IsVisible="False"
+                    HorizontalOptions="Center" VerticalOptions="Center" Margin="16" MaximumWidthRequest="340" Padding="16">
+
+                <VerticalStackLayout Spacing="12">
+
+                    <Label x:Name="MergeResultTitle" Text="Spajanje narudžbi" FontAttributes="Bold" FontSize="18"/>
+                    <Label x:Name="MergeResultText" FontSize="15" LineBreakMode="WordWrap"/>
+                    <Button Text="U redu" Style="{StaticResource PrimaryButtonStyle}" Clicked="MergeResultOk_Clicked"/>
+
+                </VerticalStackLayout>
+
+            </Border>
+
+            <!-- KUHINJSKE NOTIFIKACIJE -->
+
+            <Border x:Name="KitchenNotificationCard" Style="{StaticResource CardStyle}" IsVisible="False"
+                    HorizontalOptions="Center" VerticalOptions="Center" Margin="16" MaximumWidthRequest="340" Padding="16">
+
+                <VerticalStackLayout Spacing="12">
+
+                    <Label Text="Kuhinja" FontAttributes="Bold" FontSize="18"/>
+
+                    <ScrollView MaximumHeightRequest="300">
+                        <Label x:Name="KitchenNotificationText" FontSize="15" LineBreakMode="WordWrap"/>
+                    </ScrollView>
+
+                    <Label x:Name="KitchenStatus" IsVisible="False" FontSize="12" HorizontalTextAlignment="Center"/>
+                    <Button x:Name="KitchenOkButton" Text="U redu" Style="{StaticResource PrimaryButtonStyle}" Clicked="KitchenOk_Clicked"/>
+
+                </VerticalStackLayout>
+
+            </Border>
+
+        </Grid>
+
     </Grid>
 
 </ContentPage>

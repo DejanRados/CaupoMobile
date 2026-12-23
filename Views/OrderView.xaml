@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:CaupoMobile.ViewModels"
+             xmlns:controls="clr-namespace:CaupoMobile.Controls"
+             x:Class="CaupoMobile.Views.OrderView"
+             BackgroundColor="{AppThemeBinding Light={StaticResource LightGlobalBackground}, Dark={StaticResource DarkGlobalBackground}}">
+
+    <ContentView.Resources>
+
+        <Style x:Key="OrderColumnLabel" TargetType="Label" BasedOn="{StaticResource BaseLabelStyle}">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="VerticalTextAlignment" Value="Center"/>
+            <Setter Property="HorizontalTextAlignment" Value="End"/>
+        </Style>
+
+        <Style x:Key="OrderPickerBorderStyle" TargetType="Border" BasedOn="{StaticResource BaseBorderStyle}">
+            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource LightControl}, Dark={StaticResource DarkControl}}"/>
+            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource LightNeutralBorder}, Dark={StaticResource DarkNeutralBorder}}"/>
+            <Setter Property="StrokeShape" Value="RoundRectangle 7"/>
+            <Setter Property="Padding" Value="8,0"/>
+        </Style>
+
+        <DataTemplate x:Key="OrderRowTemplate" x:DataType="vm:OrderRow">
+            <controls:ReceiptRow ColumnDefinitions="*,43,51,56,25" ColumnSpacing="3" Padding="6,0"
+                                 MinimumHeightRequest="36" RowTapped="Row_Tapped">
+
+                <Label Text="{Binding Naziv}" FontSize="12" VerticalTextAlignment="Center" InputTransparent="True"/>
+                <Label Grid.Column="1" Text="{Binding PrikazKolicine}" Style="{StaticResource OrderColumnLabel}" InputTransparent="True"/>
+                <Label Grid.Column="2" Text="{Binding PrikazCijene}" Style="{StaticResource OrderColumnLabel}" InputTransparent="True"/>
+                <Label Grid.Column="3" Text="{Binding PrikazIznosa}" Style="{StaticResource OrderColumnLabel}" InputTransparent="True"/>
+                <Label Grid.Column="4" Text="{Binding Tura}" Style="{StaticResource OrderColumnLabel}" InputTransparent="True"/>
+
+            </controls:ReceiptRow>
+        </DataTemplate>
+
+    </ContentView.Resources>
+
+    <Grid>
+
+        <Grid x:Name="OrderContent" RowDefinitions="44,42,*,42,46" RowSpacing="5" Padding="5,0,5,5">
+
+            <!-- HEADER -->
+
+            <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="6" Padding="5">
+                <Grid Grid.Column="0">
+                    <Button Padding="0" MinimumHeightRequest="0" MinimumWidthRequest="0" Style="{StaticResource SecondaryButtonStyle}"   BackgroundColor="Transparent" BorderWidth="0"    SemanticProperties.Description="Nazad" Clicked="Back_Clicked"/>
+
+                    <Path Data="M 20,12 L 4,12 M 11,5 L 4,12 L 11,19"
+                      Stroke="{AppThemeBinding Light={StaticResource LightGlobalFont}, Dark={StaticResource DarkGlobalFont}}"
+                      StrokeThickness="2" StrokeLineCap="Round" StrokeLineJoin="Round"
+                      Aspect="Uniform" WidthRequest="23" HeightRequest="23"
+                      HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True"/>
+                </Grid>
+
+                <Label Grid.Column="1" x:Name="TableLabel" FontSize="18"     FontAttributes="Bold" VerticalTextAlignment="Center"/>
+
+                <Label Grid.Column="2" x:Name="SalaLabel" FontSize="12"     VerticalTextAlignment="Center"/>
+            </Grid>
+
+            <!-- BLOKOVI I KOLIČINA -->
+
+            <Grid Grid.Row="1" ColumnDefinitions="*,34,36,34,*" ColumnSpacing="4">
+
+                <Button Text="Šank blok" FontSize="12" Padding="2,0" MinimumHeightRequest="0" MinimumWidthRequest="0"
+                        Style="{StaticResource SecondaryButtonStyle}" Clicked="Sank_Clicked"/>
+
+                <Button Grid.Column="1" Text="−" FontSize="22" Padding="0" MinimumHeightRequest="0" MinimumWidthRequest="0"
+                        Style="{StaticResource SecondaryButtonStyle}" Clicked="Decrease_Clicked"/>
+
+                <Border Grid.Column="2" Padding="0" StrokeShape="RoundRectangle 6"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource LightInput}, Dark={StaticResource DarkInput}}">
+
+                    <Entry x:Name="QuantityEntry" Text="1" Keyboard="Numeric" FontSize="16" FontAttributes="Bold" VerticalOptions="Center"
+                           BackgroundColor="Transparent" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"
+                           MinimumHeightRequest="0" MinimumWidthRequest="0" MaxLength="8" HandlerChanged="Input_HandlerChanged"/>
+
+                </Border>
+
+                <Button Grid.Column="3" Text="+" FontSize="22" Padding="0" MinimumHeightRequest="0" MinimumWidthRequest="0"
+                        Style="{StaticResource SecondaryButtonStyle}" Clicked="Increase_Clicked"/>
+
+                <Button Grid.Column="4" Text="Kuhinja blok" FontSize="12" Padding="2,0" MinimumHeightRequest="0" MinimumWidthRequest="0"
+                        Style="{StaticResource SecondaryButtonStyle}" Clicked="Kuhinja_Clicked"/>
+
+            </Grid>
+
+            <!-- STAVKE NARUDŽBE I GOST RAČUN -->
+
+            <Grid Grid.Row="2" RowSpacing="5">
+
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition x:Name="GuestRow" Height="0"/>
+                </Grid.RowDefinitions>
+
+                <Border Style="{StaticResource ReceiptBorderStyle}" Padding="0">
+
+                    <Grid RowDefinitions="25,26,*,1,34" RowSpacing="0">
+
+                        <Label Text="Narudžba" FontAttributes="Bold" Padding="6,0" VerticalTextAlignment="Center"/>
+
+                        <Grid Grid.Row="1" ColumnDefinitions="*,43,51,56,25" ColumnSpacing="3" Padding="6,0"
+                              BackgroundColor="{AppThemeBinding Light={StaticResource LightControl}, Dark={StaticResource DarkControl}}">
+
+                            <Label Text="Artikal" FontSize="11" VerticalTextAlignment="Center"/>
+                            <Label Grid.Column="1" Text="Kol." Style="{StaticResource OrderColumnLabel}"/>
+                            <Label Grid.Column="2" Text="Cijena" Style="{StaticResource OrderColumnLabel}"/>
+                            <Label Grid.Column="3" Text="Iznos" Style="{StaticResource OrderColumnLabel}"/>
+                            <Label Grid.Column="4" Text="Tura" FontSize="9" VerticalTextAlignment="Center" HorizontalTextAlignment="End"/>
+
+                        </Grid>
+
+                        <CollectionView Grid.Row="2" x:Name="OrderList" SelectionMode="None"
+                                        ItemTemplate="{StaticResource OrderRowTemplate}"/>
+
+                        <BoxView Grid.Row="3"/>
+
+                        <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Padding="6,0">
+                            <Label Text="Ukupno:" FontSize="15" FontAttributes="Bold" VerticalTextAlignment="Center"/>
+                            <Label Grid.Column="1" x:Name="OrderTotal" FontSize="19" FontAttributes="Bold" VerticalTextAlignment="Center"/>
+                        </Grid>
+
+                    </Grid>
+
+                </Border>
+
+                <Border Grid.Row="1" x:Name="GuestPanel" IsVisible="False" Style="{StaticResource ReceiptBorderStyle}" Padding="0">
+
+                    <Grid RowDefinitions="25,26,*,1,34" RowSpacing="0">
+
+                        <Label Text="Stavke za račun" FontAttributes="Bold" Padding="6,0" VerticalTextAlignment="Center"/>
+
+                        <Grid Grid.Row="1" ColumnDefinitions="*,43,51,56,25" ColumnSpacing="3" Padding="6,0"
+                              BackgroundColor="{AppThemeBinding Light={StaticResource LightControl}, Dark={StaticResource DarkControl}}">
+
+                            <Label Text="Artikal" FontSize="11" VerticalTextAlignment="Center"/>
+                            <Label Grid.Column="1" Text="Kol." Style="{StaticResource OrderColumnLabel}"/>
+                            <Label Grid.Column="2" Text="Cijena" Style="{StaticResource OrderColumnLabel}"/>
+                            <Label Grid.Column="3" Text="Iznos" Style="{StaticResource OrderColumnLabel}"/>
+                            <Label Grid.Column="4" Text="Tura" FontSize="9" VerticalTextAlignment="Center" HorizontalTextAlignment="End"/>
+
+                        </Grid>
+
+                        <CollectionView Grid.Row="2" x:Name="GuestList" SelectionMode="None"
+                                        ItemTemplate="{StaticResource OrderRowTemplate}"/>
+
+                        <BoxView Grid.Row="3"/>
+
+                        <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Padding="6,0">
+                            <Label Text="Ukupno:" FontSize="15" FontAttributes="Bold" VerticalTextAlignment="Center"/>
+                            <Label Grid.Column="1" x:Name="GuestTotal" FontSize="19" FontAttributes="Bold" VerticalTextAlignment="Center"/>
+                        </Grid>
+
+                    </Grid>
+
+                </Border>
+
+            </Grid>
+
+            <!-- NAČIN PLAĆANJA I KUPAC -->
+
+            <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="6">
+
+                <Border Style="{StaticResource OrderPickerBorderStyle}">
+
+                    <Grid>
+
+                        <Picker x:Name="PaymentPicker" Title="Način plaćanja" FontSize="13" BackgroundColor="Transparent"
+                                MinimumHeightRequest="0" HandlerChanged="Input_HandlerChanged"/>
+
+                        <Label Text="▾" FontSize="15" HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True"/>
+
+                    </Grid>
+
+                </Border>
+
+                <Border Grid.Column="1" Style="{StaticResource OrderPickerBorderStyle}">
+
+                    <Grid>
+
+                        <Picker x:Name="BuyerPicker" Title="Kupac" FontSize="13" BackgroundColor="Transparent"
+                                MinimumHeightRequest="0" ItemDisplayBinding="{Binding Kupac}" HandlerChanged="Input_HandlerChanged"/>
+
+                        <Label Text="▾" FontSize="15" HorizontalOptions="End" VerticalOptions="Center" InputTransparent="True"/>
+
+                    </Grid>
+
+                </Border>
+
+            </Grid>
+
+            <Button Grid.Row="4" x:Name="ReceiptButton" Text="Račun" FontSize="16" MinimumHeightRequest="0"
+                    Style="{StaticResource PrimaryButtonStyle}" Clicked="Receipt_Clicked"/>
+
+        </Grid>
+
+        <Grid x:Name="BusyOverlay" IsVisible="False" BackgroundColor="#80000000" ZIndex="10">
+
+            <Border HorizontalOptions="Center" VerticalOptions="Center" Style="{StaticResource ReceiptBorderStyle}" Padding="24,18">
+
+                <VerticalStackLayout Spacing="9">
+
+                    <ActivityIndicator x:Name="BusyIndicator" WidthRequest="36" HeightRequest="36" HorizontalOptions="Center"/>
+                    <Label x:Name="BusyLabel" FontSize="13" HorizontalTextAlignment="Center"/>
+
+                </VerticalStackLayout>
+
+            </Border>
+
+        </Grid>
+
+    </Grid>
+
+</ContentView>

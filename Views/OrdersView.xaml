@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:views="clr-namespace:CaupoMobile.Views"
+             xmlns:models="clr-namespace:CaupoMobile.Models"
              x:Class="CaupoMobile.Views.OrdersView"
              BackgroundColor="{AppThemeBinding Light={StaticResource LightGlobalBackground}, Dark={StaticResource DarkGlobalBackground}}">
 
@@ -32,43 +34,120 @@
 
     </ContentView.Resources>
 
-    <Grid RowDefinitions="44,Auto,*,Auto" RowSpacing="5" Padding="5,0,5,5">
+    <Grid>
 
-        <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="6">
+        <Grid x:Name="MapContent" RowDefinitions="44,Auto,*,Auto" RowSpacing="5" Padding="5,0,5,5">
 
-            <Button Text="‹" FontSize="26" Padding="0" MinimumHeightRequest="0" MinimumWidthRequest="0"
-                    Style="{StaticResource SecondaryButtonStyle}" Clicked="Back_Clicked"/>
+            <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="6" Padding="5">
 
-            <Label Grid.Column="1" Text="Narudžbe" FontSize="17" FontAttributes="Bold" VerticalTextAlignment="Center"/>
+                <Grid Grid.Column="0">
 
-            <Label Grid.Column="2" x:Name="WaiterLabel" FontSize="12" VerticalTextAlignment="Center" MaxLines="1"/>
+                    <Button Padding="0" MinimumHeightRequest="0" MinimumWidthRequest="0"
+                            Style="{StaticResource SecondaryButtonStyle}" BackgroundColor="Transparent" BorderWidth="0"
+                            SemanticProperties.Description="Nazad" Clicked="Back_Clicked"/>
 
-        </Grid>
+                    <Path Data="M 20,12 L 4,12 M 11,5 L 4,12 L 11,19"
+                          Stroke="{AppThemeBinding Light={StaticResource LightGlobalFont}, Dark={StaticResource DarkGlobalFont}}"
+                          StrokeThickness="2" StrokeLineCap="Round" StrokeLineJoin="Round"
+                          Aspect="Uniform" WidthRequest="23" HeightRequest="23"
+                          HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True"/>
 
-        <ScrollView Grid.Row="1" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
-            <HorizontalStackLayout x:Name="SalaTabs" Spacing="5"/>
-        </ScrollView>
+                </Grid>
 
-        <Grid x:Name="MapViewport" Grid.Row="2" SizeChanged="MapViewport_SizeChanged">
+                <Label Grid.Column="1" Text="Narudžbe" FontSize="17" FontAttributes="Bold" VerticalTextAlignment="Center"/>
+                <Label Grid.Column="2" x:Name="WaiterLabel" FontSize="12" VerticalTextAlignment="Center" MaxLines="1"/>
 
-            <ScrollView x:Name="MapScroll" Orientation="Both">
-                <AbsoluteLayout x:Name="MapExtent" HorizontalOptions="Start" VerticalOptions="Start">
-                    <AbsoluteLayout x:Name="TableCanvas" AnchorX="0" AnchorY="0"/>
-                </AbsoluteLayout>
+            </Grid>
+
+            <ScrollView Grid.Row="1" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                <HorizontalStackLayout x:Name="SalaTabs" Spacing="5"/>
             </ScrollView>
 
-            <Label x:Name="StatusLabel" IsVisible="False" HorizontalOptions="Center" VerticalOptions="Center"
+            <Grid x:Name="MapViewport" Grid.Row="2" SizeChanged="MapViewport_SizeChanged">
+
+                <ScrollView x:Name="MapScroll" Orientation="Both">
+
+                    <AbsoluteLayout x:Name="MapExtent" HorizontalOptions="Start" VerticalOptions="Start">
+                        <AbsoluteLayout x:Name="TableCanvas" AnchorX="0" AnchorY="0"/>
+                    </AbsoluteLayout>
+
+                </ScrollView>
+
+                <Label x:Name="StatusLabel" IsVisible="False" HorizontalOptions="Center" VerticalOptions="Center"
+                       HorizontalTextAlignment="Center" Style="{StaticResource MutedLabelStyle}"/>
+
+                <VerticalStackLayout x:Name="LoadingPanel" IsVisible="False" HorizontalOptions="Center" VerticalOptions="Center" Spacing="10">
+
+                    <ActivityIndicator x:Name="LoadingIndicator" WidthRequest="36" HeightRequest="36" HorizontalOptions="Center"/>
+                    <Label x:Name="LoadingMessage" Text="Učitavam sale i stolove" FontSize="13" HorizontalTextAlignment="Center"/>
+
+                </VerticalStackLayout>
+
+            </Grid>
+
+            <Label x:Name="SelectedLabel" Grid.Row="3" IsVisible="False" FontSize="13" Padding="6,4"
                    HorizontalTextAlignment="Center" Style="{StaticResource MutedLabelStyle}"/>
 
-            <VerticalStackLayout x:Name="LoadingPanel" IsVisible="False" HorizontalOptions="Center" VerticalOptions="Center" Spacing="10">
-                <ActivityIndicator x:Name="LoadingIndicator" WidthRequest="36" HeightRequest="36" HorizontalOptions="Center"/>
-                <Label Text="Učitavam sale i stolove" FontSize="13" HorizontalTextAlignment="Center"/>
-            </VerticalStackLayout>
+            <Grid x:Name="MovePanel" Grid.Row="3" IsVisible="False" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+
+                <Label x:Name="MoveInstruction" FontSize="13" VerticalTextAlignment="Center" Padding="6,0"/>
+                <Button Grid.Column="1" Text="Odustani" Style="{StaticResource SecondaryButtonStyle}"
+                        FontSize="13" MinimumHeightRequest="36" Padding="12,4" Clicked="CancelMove_Clicked"/>
+
+            </Grid>
+
+            <!-- MENI STOLA -->
+
+            <Grid x:Name="TableMenuOverlay" Grid.RowSpan="4" IsVisible="False" BackgroundColor="#80000000">
+
+                <Border Style="{StaticResource CardStyle}" HorizontalOptions="Center" VerticalOptions="Center" WidthRequest="280" Padding="12">
+
+                    <VerticalStackLayout Spacing="8">
+
+                        <Label x:Name="TableMenuTitle" FontAttributes="Bold" FontSize="18" HorizontalTextAlignment="Center" Margin="0,0,0,4"/>
+
+                        <VerticalStackLayout x:Name="TableMenuActions" Spacing="8">
+
+                            <Button Text="Prenesi na drugi sto" Style="{StaticResource PrimaryButtonStyle}" Clicked="BeginMove_Clicked"/>
+                            <Button Text="Spoji narudžbe" Style="{StaticResource PrimaryButtonStyle}" Clicked="BeginMerge_Clicked"/>
+                            <Button Text="Promijeni konobara" Style="{StaticResource PrimaryButtonStyle}" Clicked="BeginWaiterTransfer_Clicked"/>
+
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout x:Name="WaiterSelectionPanel" IsVisible="False" Spacing="8">
+
+                            <Label x:Name="WaiterSelectionStatus" FontSize="13" HorizontalTextAlignment="Center" IsVisible="False"/>
+
+                            <ScrollView MaximumHeightRequest="320">
+
+                                <VerticalStackLayout x:Name="WaiterList" Spacing="6">
+
+                                    <BindableLayout.ItemTemplate>
+                                        <DataTemplate x:DataType="models:OrderWaiter">
+
+                                            <Button Text="{Binding Radnik}" CommandParameter="{Binding .}"
+                                                    Style="{StaticResource SecondaryButtonStyle}" Clicked="WaiterSelected_Clicked"/>
+
+                                        </DataTemplate>
+                                    </BindableLayout.ItemTemplate>
+
+                                </VerticalStackLayout>
+
+                            </ScrollView>
+
+                        </VerticalStackLayout>
+
+                        <Button Text="Odustani" Style="{StaticResource SecondaryButtonStyle}" Clicked="CancelMove_Clicked"/>
+
+                    </VerticalStackLayout>
+
+                </Border>
+
+            </Grid>
 
         </Grid>
 
-        <Label x:Name="SelectedLabel" Grid.Row="3" IsVisible="False" FontSize="13" Padding="6,4"
-               HorizontalTextAlignment="Center" Style="{StaticResource MutedLabelStyle}"/>
+        <views:OrderView x:Name="OrderDetail" IsVisible="False"/>
 
     </Grid>
 
