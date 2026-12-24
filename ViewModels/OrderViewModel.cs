@@ -2,6 +2,9 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using CaupoMobile.Models;
+using CaupoMobile.Services;
+using Microsoft.AspNetCore.SignalR.Client;
 
 namespace CaupoMobile.ViewModels;
 
@@ -16,6 +19,24 @@ public sealed record OrderRow(int IdStavke, string Naziv, decimal Kolicina, deci
 }
 
 public sealed record OrderBuyer(int IdKupca, string Kupac);
+
+public sealed record ReceiptSubmission(Guid RequestId, string Path, object Payload, bool FromOrder)
+{
+    private bool _statusCheckRequested;
+
+    public void RequestStatusCheck() => _statusCheckRequested = true;
+
+    public bool TryBeginStatusCheck()
+    {
+        if (!_statusCheckRequested || CaupoSession.Updates?.State != HubConnectionState.Connected)
+            return false;
+
+        _statusCheckRequested = false;
+        return true;
+    }
+}
+
+public sealed record ReceiptReply(bool Finalized, bool NeedsReview, bool Retry, string Message);
 public sealed record OrderTableKey(string Sala, int IdStola);
 public sealed record OrderChanges(bool All, OrderTableKey[] Tables);
 
@@ -26,7 +47,8 @@ public sealed class OrderViewModel
 
     private sealed record OrderReply(List<DbLine>? Stavke);
     private sealed record ReceiptItem(int IdStavke, decimal Quantity, decimal ExpectedQuantity, decimal ExpectedUnitPrice);
-    private sealed record ApiReply(bool Success, string? Message, string? Warning, string? FiscalizationStatus, bool? OrderFinalized);
+    private sealed record DirectReceiptItem(int IdArtikla, decimal Quantity, decimal ExpectedUnitPrice, string? Note);
+    private sealed record ApiReply(bool? Success, string? Message, string? Warning, string? FiscalizationStatus, bool? OrderFinalized);
 
     private sealed class Group(DbLine[] lines)
     {
@@ -161,8 +183,7 @@ public sealed class OrderViewModel
             return;
         }
 
-        var row = new OrderRow(line.IdStavke, line.Name ?? line.Naziv ?? string.Empty, quantity,
-            line.UnitPrice!.Value, line.Tura, gost);
+        var row = new OrderRow(line.IdStavke, line.Name ?? line.Naziv ?? string.Empty, quantity, line.UnitPrice!.Value, line.Tura, gost);
 
         if (exists)
             rows[index] = row;
@@ -194,36 +215,77 @@ public sealed class OrderViewModel
         return items;
     }
 
-    public async Task<(bool Finalized, bool NeedsReview, string Message)> IssueAsync(HttpClient client,
-        string sala, int idStola, int? idKupca, int nacinPlacanja, CancellationToken token)
+    // =====================================================
+    // RAČUN IZ NARUDŽBE
+    // =====================================================
+
+    public ReceiptSubmission CreateOrderReceipt(string sala, int idStola, int? idKupca, int nacinPlacanja)
     {
         bool fullReceipt = !ImaPodjelu;
+        var requestId = Guid.NewGuid();
+        var request = new { requestId, sala, idStola, idKupca, nacinPlacanja, fullReceipt, stavke = BuildItems(fullReceipt) };
 
-        var request = new { sala, idStola, idKupca, nacinPlacanja, fullReceipt, stavke = BuildItems(fullReceipt) };
+        return new(requestId, "api/v1/narudzbe/racun", request, true);
+    }
 
-        using var response = await client.PostAsJsonAsync("api/v1/narudzbe/racun", request, token);
+    // =====================================================
+    // DIREKTNI RAČUN
+    // =====================================================
 
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
-            response.EnsureSuccessStatusCode();
+    public static ReceiptSubmission CreateDirectReceipt(IEnumerable<StavkaNarudzbe> stavke, int? idKupca, int nacinPlacanja)
+    {
+        var items = stavke.Select(x => new DirectReceiptItem(x.IdArtikla, x.Kolicina, x.Cijena,
+            x.ImaNapomenu ? x.Napomena : null)).ToArray();
 
-        var reply = await response.Content.ReadFromJsonAsync<ApiReply>(cancellationToken: token);
+        var requestId = Guid.NewGuid();
+        var request = new { requestId, idKupca, nacinPlacanja, stavke = items };
 
-        if (response.StatusCode == HttpStatusCode.BadRequest)
-            return (false, false, reply?.Message ?? "Račun nije izdan.");
+        return new(requestId, "api/v1/racuni", request, false);
+    }
 
-        if (!response.IsSuccessStatusCode || reply == null || string.IsNullOrWhiteSpace(reply.FiscalizationStatus))
-            return (false, true, ReviewMessage);
+    // =====================================================
+    // IZDAVANJE I PROVJERA STATUSA RAČUNA
+    // =====================================================
 
-        string message = string.Join(Environment.NewLine, new[] { reply.Message, reply.Warning }
-            .Where(x => !string.IsNullOrWhiteSpace(x)));
+    public static async Task<ReceiptReply> IssueAsync(HttpClient client, ReceiptSubmission submission, CancellationToken token, bool statusOnly = false)
+    {
+        try
+        {
+            using var response = statusOnly
+                ? await client.GetAsync($"api/v1/racuni/status/{submission.RequestId:N}", token)
+                : await client.PostAsJsonAsync(submission.Path, submission.Payload, token);
 
-        if (reply.FiscalizationStatus == "Unknown" || (reply.Success && reply.OrderFinalized != true))
-            return (false, true, string.IsNullOrWhiteSpace(message) ? ReviewMessage : message + Environment.NewLine + ReviewMessage);
+            if (statusOnly && response.StatusCode == HttpStatusCode.NotFound)
+                return new(false, false, true, string.Empty);
 
-        if (!reply.Success)
-            return (false, false, string.IsNullOrWhiteSpace(message) ? "Račun nije izdan." : message);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+                response.EnsureSuccessStatusCode();
 
-        return (true, false, reply.Warning ?? string.Empty);
+            var reply = await response.Content.ReadFromJsonAsync<ApiReply>(cancellationToken: token);
+
+            if (response.StatusCode == HttpStatusCode.BadRequest && reply?.Message != null)
+                return new(false, false, false, reply.Message);
+
+            if (!response.IsSuccessStatusCode || reply == null || !reply.Success.HasValue ||
+                string.IsNullOrWhiteSpace(reply.FiscalizationStatus))
+                return new(false, false, true, statusOnly ? string.Empty : RetryMessage);
+
+            string message = string.Join(Environment.NewLine, new[] { reply.Message, reply.Warning }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+            if (reply.FiscalizationStatus == "Unknown" || (submission.FromOrder && reply.Success == true && reply.OrderFinalized != true))
+                return new(false, true, false, string.IsNullOrWhiteSpace(message) ? ReviewMessage : message + Environment.NewLine + ReviewMessage);
+
+            if (reply.Success != true)
+                return new(false, false, false, string.IsNullOrWhiteSpace(message) ? "Račun nije izdan." : message);
+
+            return new(true, false, false, reply.Warning ?? string.Empty);
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested &&
+            ex is not HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
+        {
+            System.Diagnostics.Debug.WriteLine($"[CAUPO RECEIPT REQUEST] {ex}");
+            return new(false, false, true, statusOnly ? string.Empty : RetryMessage);
+        }
     }
 
     public static async Task<string> ReprintAsync(HttpClient client, string sala, int idStola, int proizvod, CancellationToken token)
@@ -237,6 +299,8 @@ public sealed class OrderViewModel
 
         return reply?.Message ?? "Ispis bloka nije potvrđen.";
     }
+
+    public const string RetryMessage = "Prekinuta je veza sa glavnom kasom. Provjerite vezu i pokušajte ponovo.";
 
     public const string ReviewMessage = "Provjerite stanje računa na glavnoj kasi prije ponovnog izdavanja.";
 }

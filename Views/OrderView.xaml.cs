@@ -20,7 +20,9 @@ public partial class OrderView : ContentView
     private CancellationTokenSource? _orderLifetime;
     private IDisposable? _orderSubscription;
 
-    public bool IsBusy { get; private set; }
+    private bool _busy;
+    private ReceiptSubmission? _pendingReceipt;
+    public bool IsBusy => _busy || _pendingReceipt != null;
     public event Action? CloseRequested;
     public event Action? SessionExpired;
     public event Action? OrderUnavailable;
@@ -83,11 +85,19 @@ public partial class OrderView : ContentView
         if (CaupoSession.Updates is HubConnection hub)
         {
             _orderSubscription = hub.On<OrderChanges>("OrdersChanged", changes =>
-                MainThread.BeginInvokeOnMainThread(() =>
+                MainThread.BeginInvokeOnMainThread(async () =>
                 {
-                    if (IsCurrent(client, token) && ReferenceEquals(CaupoSession.Updates, hub) &&
-                        (changes.All || changes.Tables.Any(x => x.Sala == _sala && x.IdStola == _idStola)))
-                        _ = RefreshFromSignalAsync();
+                    if (!IsCurrent(client, token) || !ReferenceEquals(CaupoSession.Updates, hub))
+                        return;
+
+                    if (changes.All)
+                    {
+                        _pendingReceipt?.RequestStatusCheck();
+                        await ProcessReceiptAsync(true);
+                    }
+
+                    if (IsCurrent(client, token) && (changes.All || changes.Tables.Any(x => x.Sala == _sala && x.IdStola == _idStola)))
+                        await RefreshFromSignalAsync();
                 }));
         }
 
@@ -161,6 +171,7 @@ public partial class OrderView : ContentView
 
         _client = null;
         _ready = _receiptNeedsReview = _refreshPending = _refreshing = false;
+        _pendingReceipt = null;
 
         _viewModel.Clear();
 
@@ -190,8 +201,7 @@ public partial class OrderView : ContentView
 
     private async Task DrainRefreshAsync()
     {
-        if (!_refreshPending || _refreshing || IsBusy || !_ready || _client is not HttpClient client ||
-            _orderLifetime == null)
+        if (!_refreshPending || _refreshing || IsBusy || !_ready || _client is not HttpClient client || _orderLifetime == null)
             return;
 
         var token = _orderLifetime.Token;
@@ -281,18 +291,20 @@ public partial class OrderView : ContentView
         OrderTotal.Text = _viewModel.Ukupno.ToString("F2", BrojFormat);
         GuestTotal.Text = _viewModel.GostUkupno.ToString("F2", BrojFormat);
 
-        ReceiptButton.IsEnabled = _ready && !IsBusy && !_refreshing && !_refreshPending &&
-            !_receiptNeedsReview && _viewModel.ImaStavki;
+        ReceiptButton.IsEnabled = _ready && !_busy && !_refreshing &&
+            (_pendingReceipt != null || (!_refreshPending && !_receiptNeedsReview && _viewModel.ImaStavki));
+
+        PaymentPicker.IsEnabled = BuyerPicker.IsEnabled = QuantityEntry.IsEnabled = _pendingReceipt == null;
     }
 
-    private void SetBusy(bool busy, string message = "")
+    private void SetBusy(bool busy, string message = "", bool showProgress = true)
     {
-        IsBusy = busy;
+        _busy = busy;
 
         OrderContent.IsEnabled = !busy;
         BusyLabel.Text = message;
-        BusyOverlay.IsVisible = busy;
-        BusyIndicator.IsRunning = busy;
+        BusyOverlay.IsVisible = busy && showProgress;
+        BusyIndicator.IsRunning = busy && showProgress;
 
         Refresh();
     }
@@ -303,6 +315,9 @@ public partial class OrderView : ContentView
 
     private void Decrease_Clicked(object? sender, EventArgs e)
     {
+        if (IsBusy)
+            return;
+
         if (!TryQuantity(out decimal quantity))
             quantity = 1m;
 
@@ -311,6 +326,9 @@ public partial class OrderView : ContentView
 
     private void Increase_Clicked(object? sender, EventArgs e)
     {
+        if (IsBusy)
+            return;
+
         if (!TryQuantity(out decimal quantity))
             quantity = 1m;
 
@@ -340,50 +358,66 @@ public partial class OrderView : ContentView
     // IZDAVANJE RAČUNA
     // =====================================================
 
-    private async void Receipt_Clicked(object? sender, EventArgs e)
+    private async void Receipt_Clicked(object? sender, EventArgs e) => await ProcessReceiptAsync();
+
+    private async Task ProcessReceiptAsync(bool statusOnly = false)
     {
-        if (IsBusy || !_ready || _refreshing || _refreshPending || _receiptNeedsReview ||
-            !_viewModel.ImaStavki || _client is not HttpClient client || _orderLifetime == null)
+        if (_busy || !_ready || _refreshing ||
+            (_pendingReceipt == null && (_refreshPending || _receiptNeedsReview || !_viewModel.ImaStavki)) ||
+            _client is not HttpClient client || _orderLifetime == null)
             return;
 
-        int payment = PaymentPicker.SelectedIndex;
+        if (statusOnly && (_pendingReceipt == null || !_pendingReceipt.TryBeginStatusCheck()))
+            return;
 
-        if (payment is < 0 or > 3 || (BuyerPicker.ItemsSource?.Count > 0 && BuyerPicker.SelectedItem == null))
+        if (_pendingReceipt == null)
         {
-            await NotifyAsync("Odaberite način plaćanja i kupca.");
-            return;
+            int payment = PaymentPicker.SelectedIndex;
+
+            if (payment is < 0 or > 3 || (BuyerPicker.ItemsSource?.Count > 0 && BuyerPicker.SelectedItem == null))
+            {
+                await NotifyAsync("Odaberite način plaćanja i kupca.");
+                return;
+            }
+
+            int? buyer = (BuyerPicker.SelectedItem as OrderBuyer)?.IdKupca;
+            _pendingReceipt = _viewModel.CreateOrderReceipt(_sala, _idStola, buyer, payment);
         }
 
-        int? buyer = (BuyerPicker.SelectedItem as OrderBuyer)?.IdKupca;
         var token = _orderLifetime.Token;
 
         QuantityEntry.Unfocus();
 
-        SetBusy(true, "Izdajem račun");
+        if (!statusOnly)
+            _pendingReceipt!.RequestStatusCheck();
+
+        SetBusy(true, "Izdajem račun", !statusOnly);
 
         bool close = false;
-        bool sent = false;
         bool finalized = false;
 
         try
         {
-            // Fiskalizacija može trajati duže od uobičajenog HTTP zahtjeva.
-
-            using var fiscalClient = CaupoApiClient.CreateClient(client.BaseAddress!.Host,
-                client.BaseAddress.Port, ConnectionSettings.Fingerprint);
+            using var fiscalClient = CaupoApiClient.CreateClient(client.BaseAddress!.Host, client.BaseAddress.Port, ConnectionSettings.Fingerprint);
 
             fiscalClient.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
             fiscalClient.Timeout = TimeSpan.FromSeconds(90);
 
-            sent = true;
-
-            var result = await _viewModel.IssueAsync(fiscalClient, _sala, _idStola, buyer, payment, token);
+            var result = await OrderViewModel.IssueAsync(fiscalClient, _pendingReceipt!, token, statusOnly);
 
             if (!IsCurrent(client, token))
                 return;
 
             _receiptNeedsReview = result.NeedsReview;
             finalized = result.Finalized;
+
+            if (!result.Retry)
+                _pendingReceipt = null;
+
+            if (finalized && string.IsNullOrWhiteSpace(result.Message))
+                MainPage.ShowToast("Račun je uspješno izdan.");
+            else if (!string.IsNullOrWhiteSpace(result.Message))
+                await NotifyAsync(result.Message);
 
             if (finalized)
             {
@@ -400,14 +434,16 @@ public partial class OrderView : ContentView
 
                 Refresh();
             }
-
-            if (!string.IsNullOrWhiteSpace(result.Message))
-                await NotifyAsync(result.Message);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
             if (IsCurrent(client, token))
+            {
+                if (_pendingReceipt != null)
+                    await NotifyAsync(OrderViewModel.ReviewMessage);
+
                 SessionExpired?.Invoke();
+            }
         }
         catch (Exception ex)
         {
@@ -415,11 +451,13 @@ public partial class OrderView : ContentView
 
             if (IsCurrent(client, token))
             {
-                _receiptNeedsReview = sent;
+                if (finalized)
+                    _receiptNeedsReview = true;
 
-                await NotifyAsync(finalized ? "Račun je izdan, ali narudžba nije osvježena. Ponovo otvorite sto." :
-                    sent ? "Izdavanje računa nije potvrđeno. " + OrderViewModel.ReviewMessage :
-                    "Nije moguće povezivanje sa glavnom kasom.");
+                if (!statusOnly || finalized)
+                    await NotifyAsync(finalized ? "Račun je izdan, ali narudžba nije osvježena. Ponovo otvorite sto." :
+                        _pendingReceipt != null ? OrderViewModel.RetryMessage :
+                        "Nije moguće povezivanje sa glavnom kasom.");
             }
         }
         finally
@@ -430,6 +468,8 @@ public partial class OrderView : ContentView
 
                 if (close)
                     CloseRequested?.Invoke();
+                else if (_pendingReceipt != null)
+                    await ProcessReceiptAsync(true);
                 else
                     await DrainRefreshAsync();
             }

@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using Microsoft.AspNetCore.SignalR.Client;
 using CaupoMobile.Models;
 using CaupoMobile.Services;
@@ -11,13 +12,21 @@ public partial class MainPage : ContentPage
 {
     private readonly MainViewModel _viewModel = new();
     private readonly OrderDraftViewModel _draft = new();
+
     private HttpClient? _draftClient;
     private bool _editingNote, _decidingMerge, _hasMergeResult;
     private HubConnection? _mergeHub;
     private IDisposable? _mergeRequestSubscription, _mergeResultSubscription;
-    private IDisposable? _transferRequestSubscription, _transferResultSubscription;
+    private IDisposable? _transferRequestSubscription, _transferResultSubscription, _turnoverSubscription, _receiptReconnectSubscription;
     private OrderApprovalNotice? _incomingMerge;
     private Guid? _lastMergeResult;
+
+    private const int MinimumReceiptTapMilliseconds = 200;
+    private long _receiptPressedAt;
+    private bool _issuingReceipt, _receiptNeedsReview;
+    private ReceiptSubmission? _pendingReceipt;
+    private bool ReceiptLocked => _receiptNeedsReview || _pendingReceipt != null;
+    private Task<List<OrderBuyer>>? _buyersTask;
 
     private sealed record KitchenNotice(Guid NotificationId, string Message);
 
@@ -34,9 +43,22 @@ public partial class MainPage : ContentPage
         QuantityPanel.BindingContext = _draft;
         BindingContext = _viewModel;
 
+        PaymentPicker.ItemsSource = new[] { "Gotovina", "Kartica", "Ček", "Virman" };
+        PaymentPicker.SelectedIndex = 0;
+
+        _draft.Stavke.CollectionChanged += (_, _) =>
+        {
+            if (_draft.Stavke.Count == 0)
+                ResetReceiptOptions();
+
+            UpdateReceiptControls();
+        };
+
         ArticlesView.ArticleTapped += Article_Tapped;
         _viewModel.SessionExpired += OnSessionExpired;
         OrdersOverlay.SessionExpired += OnOrdersSessionExpired;
+
+        UpdateReceiptControls();
     }
 
     protected override async void OnAppearing()
@@ -45,12 +67,32 @@ public partial class MainPage : ContentPage
 
         if (!ReferenceEquals(_draftClient, CaupoSession.Client))
         {
-            _draft.Clear();
             _draftClient = CaupoSession.Client;
+            ResetReceiptSession();
+            _draft.Clear();
         }
 
         AttachMergeNotifications();
         await LoadArticlesAsync();
+
+        if (CaupoSession.Client is not HttpClient client || !CaupoSession.IsAuthenticated)
+            return;
+
+        var token = CaupoSession.Lifetime;
+
+        try
+        {
+            await LoadDirectBuyersAsync(client, token);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            if (IsCurrentReceiptSession(client, token))
+                OnOrdersSessionExpired();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[CAUPO BUYERS] {ex.Message}");
+        }
     }
 
     private async Task LoadArticlesAsync()
@@ -72,8 +114,11 @@ public partial class MainPage : ContentPage
     {
         DetachMergeNotifications();
         OrdersOverlay.Close();
-        _draft.Clear();
+
         _draftClient = null;
+        ResetReceiptSession();
+        _draft.Clear();
+
         ShowLogin();
     }
 
@@ -85,12 +130,15 @@ public partial class MainPage : ContentPage
 
     private async void Orders_Clicked(object? sender, EventArgs e)
     {
+        if (_issuingReceipt || ReceiptLocked || _editingNote)
+            return;
+
         await OrdersOverlay.OpenAsync(_draft);
     }
 
     protected override bool OnBackButtonPressed()
     {
-        if (MergeOverlay.IsVisible)
+        if (MergeOverlay.IsVisible || _issuingReceipt || ReceiptLocked)
             return true;
 
         if (OrdersOverlay.IsVisible)
@@ -100,6 +148,259 @@ public partial class MainPage : ContentPage
         }
 
         return base.OnBackButtonPressed();
+    }
+
+    // =====================================================
+    // DIREKTNO IZDAVANJE RAČUNA
+    // =====================================================
+
+    private void Input_HandlerChanged(object? sender, EventArgs e)
+    {
+        if (sender is not VisualElement element || element.Handler?.PlatformView is not Android.Widget.EditText native)
+            return;
+
+        native.BackgroundTintList = Android.Content.Res.ColorStateList.ValueOf(Android.Graphics.Color.Transparent);
+
+        int right = element is Picker ? (int)Math.Ceiling(22 * (native.Resources?.DisplayMetrics?.Density ?? 1f)) : 0;
+
+        native.SetPadding(0, 0, right, 0);
+    }
+
+    private bool IsCurrentReceiptSession(HttpClient client, CancellationToken token) =>
+        !token.IsCancellationRequested && CaupoSession.IsAuthenticated &&
+        ReferenceEquals(_draftClient, client) && ReferenceEquals(CaupoSession.Client, client);
+
+    private async Task LoadDirectBuyersAsync(HttpClient client, CancellationToken token)
+    {
+        if (BuyerPicker.ItemsSource != null)
+            return;
+
+        var task = _buyersTask ??= OrderViewModel.LoadBuyersAsync(client, token);
+
+        try
+        {
+            var buyers = await task;
+
+            if (!IsCurrentReceiptSession(client, token) || BuyerPicker.ItemsSource != null)
+                return;
+
+            BuyerPicker.ItemsSource = buyers;
+            SelectDefaultBuyer();
+        }
+        catch
+        {
+            if (ReferenceEquals(_buyersTask, task))
+                _buyersTask = null;
+
+            throw;
+        }
+    }
+
+    private void SelectDefaultBuyer()
+    {
+        BuyerPicker.SelectedItem = (BuyerPicker.ItemsSource as IEnumerable<OrderBuyer>)?
+            .FirstOrDefault(x => string.Equals(x.Kupac?.Trim(), "Gradjani", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(x.Kupac?.Trim(), "Građani", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void ResetReceiptOptions()
+    {
+        PaymentPicker.SelectedIndex = 0;
+        SelectDefaultBuyer();
+    }
+
+    private void ResetReceiptSession()
+    {
+        _buyersTask = null;
+        _issuingReceipt = false;
+        _receiptNeedsReview = false;
+        _pendingReceipt = null;
+        _receiptPressedAt = 0;
+
+        BuyerPicker.ItemsSource = null;
+
+        ResetReceiptOptions();
+        SetReceiptProgress(false);
+        UpdateReceiptControls();
+    }
+
+    private void UpdateReceiptControls()
+    {
+        SaleContent.IsEnabled = !_issuingReceipt;
+
+        ReceiptPanel.IsEnabled = !ReceiptLocked;
+        ArticlesView.IsEnabled = !ReceiptLocked;
+        OrdersButton.IsEnabled = !ReceiptLocked;
+        PaymentPanel.IsEnabled = !ReceiptLocked;
+    }
+
+    private void SetReceiptProgress(bool visible)
+    {
+        ReceiptBusyOverlay.IsVisible = visible;
+        ReceiptBusyIndicator.IsRunning = visible;
+    }
+
+    private void Receipt_Pressed(object? sender, EventArgs e)
+    {
+        _receiptPressedAt = Stopwatch.GetTimestamp();
+    }
+
+    private async void Receipt_Clicked(object? sender, EventArgs e)
+    {
+        long pressedAt = _receiptPressedAt;
+        _receiptPressedAt = 0;
+
+        if (pressedAt == 0 || Stopwatch.GetElapsedTime(pressedAt).TotalMilliseconds < MinimumReceiptTapMilliseconds)
+            return;
+
+        await ProcessReceiptAsync();
+    }
+
+    private async Task ProcessReceiptAsync(bool statusOnly = false)
+    {
+        if (_issuingReceipt || _draft.Stavke.Count == 0 ||
+            CaupoSession.Client is not HttpClient client || !CaupoSession.IsAuthenticated)
+            return;
+
+        if (!statusOnly && (_editingNote || MergeOverlay.IsVisible || OrdersOverlay.IsVisible))
+            return;
+
+        if (statusOnly && (_pendingReceipt == null || !_pendingReceipt.TryBeginStatusCheck()))
+            return;
+
+        var token = CaupoSession.Lifetime;
+
+        if (!IsCurrentReceiptSession(client, token))
+            return;
+
+        _issuingReceipt = true;
+        UpdateReceiptControls();
+
+        try
+        {
+            if (_receiptNeedsReview)
+            {
+                await ReviewDirectReceiptAsync(client, token);
+                return;
+            }
+
+            if (_pendingReceipt == null)
+            {
+                await LoadDirectBuyersAsync(client, token);
+
+                if (!IsCurrentReceiptSession(client, token))
+                    return;
+
+                int payment = PaymentPicker.SelectedIndex;
+
+                if (payment is < 0 or > 3)
+                {
+                    await DisplayAlertAsync("Račun", "Odaberite način plaćanja.", "U redu");
+                    return;
+                }
+
+                if (BuyerPicker.SelectedItem is not OrderBuyer buyer)
+                {
+                    await DisplayAlertAsync("Račun", "Odaberite kupca.", "U redu");
+                    return;
+                }
+
+                _pendingReceipt = OrderViewModel.CreateDirectReceipt(_draft.Stavke, buyer.IdKupca, payment);
+            }
+
+            if (!statusOnly)
+            {
+                _pendingReceipt!.RequestStatusCheck();
+                SetReceiptProgress(true);
+            }
+
+            using var fiscalClient = CaupoApiClient.CreateClient(client.BaseAddress!.Host, client.BaseAddress.Port, ConnectionSettings.Fingerprint);
+
+            fiscalClient.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
+            fiscalClient.Timeout = TimeSpan.FromSeconds(90);
+
+            var result = await OrderViewModel.IssueAsync(fiscalClient, _pendingReceipt!, token, statusOnly);
+
+            if (!IsCurrentReceiptSession(client, token))
+                return;
+
+            _receiptNeedsReview = result.NeedsReview;
+
+            if (!result.Retry)
+                _pendingReceipt = null;
+
+            if (result.Finalized)
+            {
+                _draft.Clear();
+                ResetReceiptOptions();
+            }
+
+            SetReceiptProgress(false);
+
+            if (result.Finalized && string.IsNullOrWhiteSpace(result.Message))
+                ShowToast("Račun je uspješno izdan.");
+            else if (!string.IsNullOrWhiteSpace(result.Message))
+                await DisplayAlertAsync("Račun", result.Message, "U redu");
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            if (IsCurrentReceiptSession(client, token))
+            {
+                if (_pendingReceipt != null)
+                    await DisplayAlertAsync("Račun", OrderViewModel.ReviewMessage, "U redu");
+
+                OnOrdersSessionExpired();
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[CAUPO RECEIPT] {ex}");
+
+            if (IsCurrentReceiptSession(client, token))
+            {
+                SetReceiptProgress(false);
+
+                string message = _pendingReceipt != null
+                    ? OrderViewModel.RetryMessage
+                    : "Nije moguće povezivanje sa glavnom kasom.";
+
+                if (!statusOnly)
+                    await DisplayAlertAsync("Račun", message, "U redu");
+            }
+        }
+        finally
+        {
+            if (IsCurrentReceiptSession(client, token))
+            {
+                _issuingReceipt = false;
+                SetReceiptProgress(false);
+                UpdateReceiptControls();
+
+                // Provjera tek nakon potvrde poruke o prekidu veze.
+                if (_pendingReceipt != null)
+                    await ProcessReceiptAsync(true);
+            }
+        }
+    }
+
+    private async Task ReviewDirectReceiptAsync(HttpClient client, CancellationToken token)
+    {
+        string? result = await DisplayActionSheetAsync(
+            OrderViewModel.ReviewMessage, "Odustani", null, "Račun je izdan", "Račun nije izdan");
+
+        if (!IsCurrentReceiptSession(client, token))
+            return;
+
+        if (result == "Račun je izdan")
+        {
+            _receiptNeedsReview = false;
+            _draft.Clear();
+            ResetReceiptOptions();
+        }
+        else if (result == "Račun nije izdan")
+        {
+            _receiptNeedsReview = false;
+        }
     }
 
     // =====================================================
@@ -119,6 +420,23 @@ public partial class MainPage : ContentPage
             return;
 
         _mergeHub = hub;
+
+        _turnoverSubscription = hub.On<decimal>("WaiterTurnoverChanged", amount =>
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                if (IsCurrentMergeHub(hub) && hub.State == HubConnectionState.Connected)
+                    TurnoverLabel.Text = amount.ToString("F2", CultureInfo.InvariantCulture);
+            }));
+
+        _receiptReconnectSubscription = hub.On<OrderChanges>("OrdersChanged", changes =>
+            MainThread.BeginInvokeOnMainThread(async () =>
+            {
+                if (changes.All && IsCurrentMergeHub(hub))
+                {
+                    _pendingReceipt?.RequestStatusCheck();
+                    await ProcessReceiptAsync(true);
+                }
+            }));
 
         _mergeRequestSubscription = hub.On<OrderApprovalNotice>("OrderMergeRequested", request =>
             MainThread.BeginInvokeOnMainThread(() =>
@@ -178,6 +496,13 @@ public partial class MainPage : ContentPage
         _transferResultSubscription?.Dispose();
         _transferRequestSubscription = _transferResultSubscription = null;
 
+        _receiptReconnectSubscription?.Dispose();
+        _receiptReconnectSubscription = null;
+
+        _turnoverSubscription?.Dispose();
+        _turnoverSubscription = null;
+        TurnoverLabel.Text = "—";
+
         _mergeHub = null;
         _lastMergeResult = null;
         _hasMergeResult = false;
@@ -216,14 +541,17 @@ public partial class MainPage : ContentPage
         MainThread.BeginInvokeOnMainThread(() =>
         {
             if (hub != null && IsCurrentMergeHub(hub) && hub.State != HubConnectionState.Connected)
+            {
+                TurnoverLabel.Text = "—";
                 HideMergeRequest();
+            }
         });
 
         return Task.CompletedTask;
     }
 
     // =====================================================
-    // SPAJANJE NARUDZBI I PROMJENA KONOBARA
+    // SPAJANJE NARUDŽBI I PROMJENA KONOBARA
     // =====================================================
 
     private void ShowMergeRequest(OrderApprovalNotice request)
@@ -293,7 +621,7 @@ public partial class MainPage : ContentPage
             if (IsCurrentMergeHub(hub) && _incomingMerge?.RequestId == request.RequestId)
             {
                 HideMergeRequest();
-                ShowMergeToast("Odluka nije potvrđena. Provjerite stanje stolova.");
+                ShowToast("Odluka nije potvrđena. Provjerite stanje stolova.");
                 await OrdersOverlay.RefreshAfterMergeAsync(request.IsWaiterTransfer);
             }
         }
@@ -313,7 +641,7 @@ public partial class MainPage : ContentPage
         if (!receiver)
             ShowMergeResult(result.Message, result.IsWaiterTransfer);
         else if (result.Status != "Rejected")
-            ShowMergeToast(result.Message);
+            ShowToast(result.Message);
 
         if (result.Status == "Accepted")
             await OrdersOverlay.RefreshAfterMergeAsync(result.IsWaiterTransfer);
@@ -333,7 +661,7 @@ public partial class MainPage : ContentPage
         UpdateMergeOverlay();
     }
 
-    private static void ShowMergeToast(string message) =>
+    internal static void ShowToast(string message) =>
         Android.Widget.Toast.MakeText(Android.App.Application.Context, message, Android.Widget.ToastLength.Long)?.Show();
 
     // =====================================================
@@ -452,7 +780,8 @@ public partial class MainPage : ContentPage
 
     private void Article_Tapped(object? sender, Artikl artikl)
     {
-        if (!CaupoSession.IsAuthenticated || !ReferenceEquals(_draftClient, CaupoSession.Client))
+        if (_issuingReceipt || ReceiptLocked || !CaupoSession.IsAuthenticated ||
+            !ReferenceEquals(_draftClient, CaupoSession.Client))
             return;
 
         var aktuelniArtikl = _viewModel.PrikazaniArtikli.FirstOrDefault(a => a.IdArtikla == artikl.IdArtikla);
@@ -463,16 +792,21 @@ public partial class MainPage : ContentPage
 
     private void ReceiptItem_Tapped(object? sender, EventArgs e)
     {
+        if (_issuingReceipt || ReceiptLocked)
+            return;
+
         if (sender is Grid { BindingContext: StavkaNarudzbe stavka })
             _draft.SmanjiStavku(stavka);
     }
 
     private async void ReceiptItem_LongPressed(object? sender, EventArgs e)
     {
-        if (_editingNote || sender is not Grid { BindingContext: StavkaNarudzbe stavka } || !_draft.Stavke.Contains(stavka))
+        if (_issuingReceipt || ReceiptLocked || _editingNote ||
+            sender is not Grid { BindingContext: StavkaNarudzbe stavka } || !_draft.Stavke.Contains(stavka))
             return;
 
         _editingNote = true;
+        UpdateReceiptControls();
 
         try
         {
@@ -485,12 +819,21 @@ public partial class MainPage : ContentPage
         finally
         {
             _editingNote = false;
+            UpdateReceiptControls();
         }
     }
 
-    private void DecreaseQuantity_Clicked(object? sender, EventArgs e) => _draft.SmanjiKolicinuZaUnos();
+    private void DecreaseQuantity_Clicked(object? sender, EventArgs e)
+    {
+        if (!_issuingReceipt && !ReceiptLocked)
+            _draft.SmanjiKolicinuZaUnos();
+    }
 
-    private void IncreaseQuantity_Clicked(object? sender, EventArgs e) => _draft.PovecajKolicinuZaUnos();
+    private void IncreaseQuantity_Clicked(object? sender, EventArgs e)
+    {
+        if (!_issuingReceipt && !ReceiptLocked)
+            _draft.PovecajKolicinuZaUnos();
+    }
 
     private void ArticleType_Clicked(object? sender, EventArgs e)
     {

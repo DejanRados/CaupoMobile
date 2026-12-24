@@ -13,8 +13,11 @@ public sealed class StavkaNarudzbe : BindableObject
     public string Napomena { get; private set; } = string.Empty;
 
     public bool ImaNapomenu => Napomena.Length > 0;
-    public decimal Iznos => Cijena * Kolicina;
+    public decimal Iznos => CalculateTotalAmount(Kolicina, Cijena);
     public string PrikazIznosa => Iznos.ToString("F2", BrojFormat);
+
+    public static decimal CalculateTotalAmount(decimal quantity, decimal unitPrice) =>
+        Math.Round(quantity * unitPrice, 2, MidpointRounding.AwayFromZero);
 
     public StavkaNarudzbe(Artikl artikl, int kolicina)
     {
@@ -27,6 +30,7 @@ public sealed class StavkaNarudzbe : BindableObject
     internal void PostaviNapomenu(string napomena)
     {
         napomena = napomena.Trim();
+
         if (Napomena == napomena) return;
 
         Napomena = napomena;
