@@ -43,19 +43,25 @@
             <!-- HEADER -->
 
             <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="6" Padding="5">
+
                 <Grid Grid.Column="0">
-                    <Button Padding="0" MinimumHeightRequest="0" MinimumWidthRequest="0" Style="{StaticResource SecondaryButtonStyle}"   BackgroundColor="Transparent" BorderWidth="0"    SemanticProperties.Description="Nazad" Clicked="Back_Clicked"/>
+
+                    <Button Padding="0" MinimumHeightRequest="0" MinimumWidthRequest="0"
+                            Style="{StaticResource SecondaryButtonStyle}" BackgroundColor="Transparent" BorderWidth="0"
+                            SemanticProperties.Description="Nazad" Clicked="Back_Clicked"/>
 
                     <Path Data="M 20,12 L 4,12 M 11,5 L 4,12 L 11,19"
-                      Stroke="{AppThemeBinding Light={StaticResource LightGlobalFont}, Dark={StaticResource DarkGlobalFont}}"
-                      StrokeThickness="2" StrokeLineCap="Round" StrokeLineJoin="Round"
-                      Aspect="Uniform" WidthRequest="23" HeightRequest="23"
-                      HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True"/>
+                          Stroke="{AppThemeBinding Light={StaticResource LightGlobalFont}, Dark={StaticResource DarkGlobalFont}}"
+                          StrokeThickness="2" StrokeLineCap="Round" StrokeLineJoin="Round"
+                          Aspect="Uniform" WidthRequest="23" HeightRequest="23"
+                          HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True"/>
+
                 </Grid>
 
-                <Label Grid.Column="1" x:Name="TableLabel" FontSize="18"     FontAttributes="Bold" VerticalTextAlignment="Center"/>
+                <Label Grid.Column="1" x:Name="TableLabel" FontSize="18" FontAttributes="Bold" VerticalTextAlignment="Center"/>
 
-                <Label Grid.Column="2" x:Name="SalaLabel" FontSize="12"     VerticalTextAlignment="Center"/>
+                <Label Grid.Column="2" x:Name="SalaLabel" FontSize="12" VerticalTextAlignment="Center"/>
+
             </Grid>
 
             <!-- BLOKOVI I KOLIČINA -->
@@ -195,14 +201,19 @@
 
         </Grid>
 
+        <!-- LOADING OVERLAY -->
+
         <Grid x:Name="BusyOverlay" IsVisible="False" BackgroundColor="#80000000" ZIndex="10">
 
             <Border HorizontalOptions="Center" VerticalOptions="Center" Style="{StaticResource ReceiptBorderStyle}" Padding="24,18">
 
-                <VerticalStackLayout Spacing="9">
+                <VerticalStackLayout Spacing="12" MinimumWidthRequest="140">
 
-                    <ActivityIndicator x:Name="BusyIndicator" WidthRequest="36" HeightRequest="36" HorizontalOptions="Center"/>
-                    <Label x:Name="BusyLabel" FontSize="13" HorizontalTextAlignment="Center"/>
+                    <ActivityIndicator x:Name="BusyIndicator" WidthRequest="36" HeightRequest="36" HorizontalOptions="Center"
+                                       Color="{AppThemeBinding Light={StaticResource LightPrimary}, Dark={StaticResource DarkSuccess}}"/>
+
+                    <Label x:Name="BusyLabel" FontSize="14" FontAttributes="Bold" HorizontalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource LightGlobalFont}, Dark={StaticResource DarkGlobalFont}}"/>
 
                 </VerticalStackLayout>
 

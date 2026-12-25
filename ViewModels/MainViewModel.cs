@@ -30,6 +30,7 @@ public sealed class MainViewModel : BindableObject
     private long _coveredChanges;
 
     private int _selectedType;
+    private string _searchText = string.Empty;
     private bool _isBusy;
     private bool _hasError;
     private string _statusMessage = string.Empty;
@@ -63,6 +64,22 @@ public sealed class MainViewModel : BindableObject
             OnPropertyChanged(nameof(IsHrana));
             OnPropertyChanged(nameof(IsOstalo));
 
+            RefreshArticles();
+        }
+    }
+
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            string text = value?.Trim() ?? string.Empty;
+
+            if (_searchText == text)
+                return;
+
+            _searchText = text;
+            OnPropertyChanged();
             RefreshArticles();
         }
     }
@@ -111,7 +128,7 @@ public sealed class MainViewModel : BindableObject
     public bool HasStatus => !string.IsNullOrWhiteSpace(StatusMessage);
 
     // =====================================================
-    // POCETNO UCITAVANJE
+    // POČETNO UČITAVANJE
     // =====================================================
 
     public async Task LoadAsync()
@@ -333,7 +350,7 @@ public sealed class MainViewModel : BindableObject
     }
 
     // =====================================================
-    // PRIJEM POJEDINACNIH I GRUPNIH PROMJENA
+    // PRIJEM POJEDINAČNIH I GRUPNIH PROMJENA
     // =====================================================
 
     private async Task ApplySignalAsync(HttpClient client, HubConnection hub, string? cacheFolder,
@@ -530,7 +547,7 @@ public sealed class MainViewModel : BindableObject
     }
 
     // =====================================================
-    // OBJAVLJIVANJE KATALOGA I CUVANJE POSTOJECIH SLIKA
+    // OBJAVLJIVANJE KATALOGA I ČUVANJE POSTOJEĆIH SLIKA
     // =====================================================
 
     private async Task PublishCatalogAsync(HttpClient client, HubConnection hub, string? cacheFolder,
@@ -732,7 +749,7 @@ public sealed class MainViewModel : BindableObject
     }
 
     // =====================================================
-    // UCITAVANJE SAMO NEDOSTAJUCIH SLIKA
+    // UČITAVANJE SAMO NEDOSTAJUĆIH SLIKA
     // =====================================================
 
     private async Task<bool> LoadImagesAsync(HttpClient client, HubConnection hub, string? cacheFolder,
@@ -1039,14 +1056,27 @@ public sealed class MainViewModel : BindableObject
 
     private void RefreshArticles()
     {
-        var items = _sviArtikli.Values
-            .Where(a => a.VrstaArtikla == SelectedType)
-            .OrderBy(a => a.Pozicija)
-            .ThenBy(a => a.IdArtikla)
-            .ToList();
+        var terms = _searchText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+        var items = terms.Length == 0
+            ? _sviArtikli.Values.Where(a => a.VrstaArtikla == SelectedType)
+                .OrderBy(a => a.Pozicija).ThenBy(a => a.IdArtikla).ToList()
+            : _sviArtikli.Values.Where(a => terms.All(t => MatchesArticle(a, t)))
+                .OrderBy(a => a.VrstaArtikla).ThenBy(a => a.Pozicija).ThenBy(a => a.IdArtikla).ToList();
 
         if (!_prikazaniArtikli.SequenceEqual(items))
             PrikazaniArtikli = items;
+    }
+
+    private static bool MatchesArticle(Artikl article, string term)
+    {
+        var compare = CultureInfo.InvariantCulture.CompareInfo;
+        const CompareOptions options = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+
+        bool Contains(string? value) => !string.IsNullOrEmpty(value) && compare.IndexOf(value, term, options) >= 0;
+
+        return Contains(article.PrikazNaziva) || Contains(article.Naziv) || Contains(article.ArtiklNormativ) ||
+               Contains(article.Sifra) || Contains(article.InternaSifra);
     }
 
     // =====================================================
@@ -1063,6 +1093,7 @@ public sealed class MainViewModel : BindableObject
 
         _coveredChanges = Volatile.Read(ref _receivedChanges);
 
+        SearchText = string.Empty;
         SelectedType = 0;
         PrikazaniArtikli = Array.Empty<Artikl>();
 

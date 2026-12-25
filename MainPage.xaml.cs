@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Net;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Maui.Platform;
 using CaupoMobile.Models;
 using CaupoMobile.Services;
 using CaupoMobile.ViewModels;
@@ -68,6 +69,7 @@ public partial class MainPage : ContentPage
         if (!ReferenceEquals(_draftClient, CaupoSession.Client))
         {
             _draftClient = CaupoSession.Client;
+            CloseArticleSearch();
             ResetReceiptSession();
             _draft.Clear();
         }
@@ -116,6 +118,7 @@ public partial class MainPage : ContentPage
         OrdersOverlay.Close();
 
         _draftClient = null;
+        CloseArticleSearch();
         ResetReceiptSession();
         _draft.Clear();
 
@@ -133,6 +136,7 @@ public partial class MainPage : ContentPage
         if (_issuingReceipt || ReceiptLocked || _editingNote)
             return;
 
+        await HideArticleSearchKeyboardAsync();
         await OrdersOverlay.OpenAsync(_draft);
     }
 
@@ -144,6 +148,12 @@ public partial class MainPage : ContentPage
         if (OrdersOverlay.IsVisible)
         {
             OrdersOverlay.Back();
+            return true;
+        }
+
+        if (ArticleSearchPanel.IsVisible)
+        {
+            CloseArticleSearch();
             return true;
         }
 
@@ -164,6 +174,9 @@ public partial class MainPage : ContentPage
         int right = element is Picker ? (int)Math.Ceiling(22 * (native.Resources?.DisplayMetrics?.Density ?? 1f)) : 0;
 
         native.SetPadding(0, 0, right, 0);
+
+        if (ReferenceEquals(element, ArticleSearchEntry))
+            native.InputType = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationVisiblePassword;
     }
 
     private bool IsCurrentReceiptSession(HttpClient client, CancellationToken token) =>
@@ -253,6 +266,7 @@ public partial class MainPage : ContentPage
         if (pressedAt == 0 || Stopwatch.GetElapsedTime(pressedAt).TotalMilliseconds < MinimumReceiptTapMilliseconds)
             return;
 
+        await HideArticleSearchKeyboardAsync();
         await ProcessReceiptAsync();
     }
 
@@ -778,7 +792,7 @@ public partial class MainPage : ContentPage
     // ARTIKLI I STAVKE
     // =====================================================
 
-    private void Article_Tapped(object? sender, Artikl artikl)
+    private async void Article_Tapped(object? sender, Artikl artikl)
     {
         if (_issuingReceipt || ReceiptLocked || !CaupoSession.IsAuthenticated ||
             !ReferenceEquals(_draftClient, CaupoSession.Client))
@@ -787,7 +801,10 @@ public partial class MainPage : ContentPage
         var aktuelniArtikl = _viewModel.PrikazaniArtikli.FirstOrDefault(a => a.IdArtikla == artikl.IdArtikla);
 
         if (aktuelniArtikl != null)
+        {
             _draft.DodajArtikl(aktuelniArtikl);
+            await HideArticleSearchKeyboardAsync();
+        }
     }
 
     private void ReceiptItem_Tapped(object? sender, EventArgs e)
@@ -833,6 +850,75 @@ public partial class MainPage : ContentPage
     {
         if (!_issuingReceipt && !ReceiptLocked)
             _draft.PovecajKolicinuZaUnos();
+    }
+
+    // =====================================================
+    // PRETRAGA ARTIKALA
+    // =====================================================
+
+    private void OpenArticleSearch_Clicked(object? sender, EventArgs e)
+    {
+        if (_issuingReceipt || ReceiptLocked)
+            return;
+
+        ArticleTypePanel.IsVisible = false;
+        ArticleSearchPanel.IsVisible = true;
+
+        ArticleSearchEntry.Dispatcher.Dispatch(() =>
+        {
+            if (ArticleSearchPanel.IsVisible)
+                ArticleSearchEntry.Focus();
+        });
+    }
+
+    private void ArticleSearch_Focused(object? sender, FocusEventArgs e)
+    {
+        ArticleSearchEntry.Dispatcher.Dispatch(async () =>
+        {
+            if (!ArticleSearchPanel.IsVisible || !ArticleSearchEntry.IsEnabled || !ArticleSearchEntry.IsFocused)
+                return;
+
+            if (!ArticleSearchEntry.IsSoftInputShowing())
+                await ArticleSearchEntry.ShowSoftInputAsync(CancellationToken.None);
+
+            ArticleSearchEntry.CursorPosition = 0;
+            ArticleSearchEntry.SelectionLength = ArticleSearchEntry.Text?.Length ?? 0;
+        });
+    }
+
+    private void ArticleSearch_TextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (ArticleSearchPanel.IsVisible)
+            _viewModel.SearchText = e.NewTextValue ?? string.Empty;
+    }
+
+    private async Task HideArticleSearchKeyboardAsync()
+    {
+        if (!ArticleSearchPanel.IsVisible)
+            return;
+
+        if (ArticleSearchEntry.IsSoftInputShowing())
+            await ArticleSearchEntry.HideSoftInputAsync(CancellationToken.None);
+
+        ArticleSearchEntry.Unfocus();
+    }
+
+    private async void ArticleSearch_Completed(object? sender, EventArgs e) =>
+        await HideArticleSearchKeyboardAsync();
+
+    private async void CloseArticleSearch_Clicked(object? sender, EventArgs e)
+    {
+        await HideArticleSearchKeyboardAsync();
+        CloseArticleSearch();
+    }
+
+    private void CloseArticleSearch()
+    {
+        ArticleSearchEntry.Unfocus();
+        ArticleSearchPanel.IsVisible = false;
+        ArticleTypePanel.IsVisible = true;
+        ArticleSearchEntry.Text = string.Empty;
+        _viewModel.SearchText = string.Empty;
     }
 
     private void ArticleType_Clicked(object? sender, EventArgs e)

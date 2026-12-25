@@ -14,7 +14,7 @@ public sealed class OrdersViewModel
     public Sala? OdabranaSala { get; private set; }
     public Sto? OdabraniSto { get; private set; }
 
-    public const string UnconfirmedOrderMessage = "Spremanje narudžbe nije potvrđeno. Provjerite stanje stola na glavnoj kasi prije ponovnog slanja.";
+    public const string UnconfirmedOrderMessage = "Spremanje narudžbe nije potvrđeno. Status će biti provjeren kada se uspostavi veza sa glavnom kasom.";
     public const string UnconfirmedMoveMessage = "Prenos narudžbe nije potvrđen. Provjerite stanje stolova prije ponovnog prenosa.";
     public const string UnconfirmedMergeMessage = "Spajanje narudžbi nije potvrđeno. Provjerite stanje stolova.";
 
@@ -37,22 +37,22 @@ public sealed class OrdersViewModel
         OdabraniSto = null;
     }
 
-    public async Task<(bool Saved, string Message)> SaveOrderAsync(HttpClient client, Sala sala, Sto sto,
-        IEnumerable<StavkaNarudzbe> stavke, CancellationToken cancellationToken)
-    {
-        var request = new
-        {
-            sala = sala.Name,
-            idStola = sto.Id,
-            stavke = stavke.Select(s => new
-            {
-                idArtikla = s.IdArtikla,
-                quantity = s.Kolicina,
-                note = s.ImaNapomenu ? s.Napomena : null
-            }).ToArray()
-        };
+    public enum OrderSaveStatus { Saved, Rejected, NotReceived, Unconfirmed, Unknown }
 
-        using var response = await client.PostAsJsonAsync("api/v1/narudzbe/dodaj", request, cancellationToken);
+    public sealed record OrderSaveResult(OrderSaveStatus Status, string Message);
+    public sealed record OrderItem(int IdArtikla, decimal Quantity, string? Note);
+    public sealed record OrderSubmission(Guid RequestId, string Sala, int IdStola, OrderItem[] Stavke);
+
+    public static OrderSubmission CreateOrder(Sala sala, Sto sto, IEnumerable<StavkaNarudzbe> stavke) =>
+        new(Guid.NewGuid(), sala.Name, sto.Id,
+            stavke.Select(s => new OrderItem(s.IdArtikla, s.Kolicina, s.ImaNapomenu ? s.Napomena : null)).ToArray());
+
+    public async Task<OrderSaveResult> SaveOrderAsync(HttpClient client, OrderSubmission request,
+        CancellationToken cancellationToken, bool statusOnly = false)
+    {
+        using var response = statusOnly
+            ? await client.GetAsync($"api/v1/narudzbe/status/{request.RequestId:D}", cancellationToken)
+            : await client.PostAsJsonAsync("api/v1/narudzbe/dodaj", request, cancellationToken);
 
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             response.EnsureSuccessStatusCode();
@@ -71,12 +71,18 @@ public sealed class OrdersViewModel
         }
 
         if (response.IsSuccessStatusCode && reply?.Saved == true)
-            return (true, reply.Warning ?? string.Empty);
+            return new(OrderSaveStatus.Saved, reply.Warning ?? string.Empty);
+
+        if (reply?.Unknown == true)
+            return new(OrderSaveStatus.Unknown, reply.Message ?? "Provjerite stanje stola na glavnoj kasi.");
+
+        if (statusOnly && response.StatusCode == HttpStatusCode.NotFound && reply?.NotReceived == true)
+            return new(OrderSaveStatus.NotReceived, string.Empty);
 
         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.Forbidden or HttpStatusCode.Conflict)
-            return (false, reply?.Message ?? "Narudžba nije spremljena.");
+            return new(OrderSaveStatus.Rejected, reply?.Message ?? "Narudžba nije spremljena.");
 
-        return (false, UnconfirmedOrderMessage);
+        return new(OrderSaveStatus.Unconfirmed, UnconfirmedOrderMessage);
     }
 
     public Task<(bool Moved, string Message)> MoveOrderAsync(HttpClient client, Sala sourceSala, Sto sourceSto,
@@ -148,7 +154,8 @@ public sealed class OrdersViewModel
 
     public Task<OrderApprovalReply> RequestWaiterTransferAsync(HubConnection hub, Sala sala, Sto sto,
         int targetWaiterId, CancellationToken cancellationToken) =>
-        hub.InvokeAsync<OrderApprovalReply>("RequestWaiterTransfer", sala.Name, sto.Id, targetWaiterId, cancellationToken);
+        hub.InvokeAsync<OrderApprovalReply>("RequestWaiterTransfer", sala.Name, sto.Id,
+            targetWaiterId, cancellationToken);
 
     public async Task RefreshOccupiedAsync(HttpClient client, CancellationToken cancellationToken)
     {
@@ -160,7 +167,7 @@ public sealed class OrdersViewModel
     }
 
     private sealed record MoveReply(bool Success, string? Message);
-    private sealed record OrderReply(bool Saved, string? Message, string? Warning);
+    private sealed record OrderReply(bool Saved, bool Unknown, bool NotReceived, string? Message, string? Warning);
 
     public void OdaberiSalu(Sala sala)
     {

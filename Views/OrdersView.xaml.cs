@@ -25,6 +25,8 @@ public partial class OrdersView : ContentView
     private bool _mergeMode, _refreshAfterMergePending;
     private bool _mapRefreshPending, _layoutRefreshPending, _mapRefreshing;
     private IDisposable? _ordersSubscription, _layoutSubscription;
+    private (Sala Sala, Sto Sto, OrdersViewModel.OrderSubmission Request)? _pendingOrder;
+    private bool _orderStatusRequested, _orderNeedsReview;
 
     private const double MapMargin = 6;
     private double _mapWidth, _mapHeight, _mapZoom = 1, _minZoom = 1;
@@ -32,7 +34,7 @@ public partial class OrdersView : ContentView
     private bool _pinchArmed, _pinching;
 
     public bool IsSaving { get; private set; }
-    public bool CanAcceptMerge => !IsSaving && !OrderDetail.IsBusy;
+    public bool CanAcceptMerge => !IsSaving && _pendingOrder == null && !OrderDetail.IsBusy;
     public event Action? SessionExpired;
 
     public OrdersView()
@@ -94,11 +96,19 @@ public partial class OrdersView : ContentView
         if (CaupoSession.Updates is HubConnection hub)
         {
             _ordersSubscription = hub.On<OrderChanges>("OrdersChanged", changes =>
-                MainThread.BeginInvokeOnMainThread(() =>
+                MainThread.BeginInvokeOnMainThread(async () =>
                 {
-                    if (ReferenceEquals(_load, load) && ReferenceEquals(CaupoSession.Updates, hub) &&
-                        (changes.All || changes.Tables.Length > 0))
-                        _ = QueueMapRefreshAsync(false);
+                    if (!ReferenceEquals(_load, load) || !ReferenceEquals(CaupoSession.Updates, hub))
+                        return;
+
+                    if (changes.All && _pendingOrder != null && !_orderNeedsReview)
+                    {
+                        _orderStatusRequested = true;
+                        await CheckPendingOrderAsync();
+                    }
+
+                    if (ReferenceEquals(_load, load) && (changes.All || changes.Tables.Length > 0))
+                        await QueueMapRefreshAsync(false);
                 }));
 
             _layoutSubscription = hub.On("LayoutChanged", () =>
@@ -165,6 +175,8 @@ public partial class OrdersView : ContentView
         MapContent.IsVisible = true;
         _detailFromDraft = false;
         _draft = null;
+        _pendingOrder = null;
+        _orderStatusRequested = _orderNeedsReview = false;
         _refreshAfterMergePending = false;
         CancelMove();
 
@@ -526,7 +538,7 @@ public partial class OrdersView : ContentView
 
     private void Sala_Clicked(object? sender, EventArgs e)
     {
-        if (IsSaving || !IsEnabled || !MapContent.IsVisible || TableMenuOverlay.IsVisible ||
+        if (IsSaving || _pendingOrder != null || !IsEnabled || !MapContent.IsVisible || TableMenuOverlay.IsVisible ||
             sender is not Button { CommandParameter: Sala sala } || ReferenceEquals(sala, _viewModel.OdabranaSala))
             return;
 
@@ -548,6 +560,19 @@ public partial class OrdersView : ContentView
         if (!_ready || !IsEnabled || IsSaving || !MapContent.IsVisible || TableMenuOverlay.IsVisible ||
             _viewModel.OdabranaSala is not Sala sala || !sala.Buttons.Contains(sto))
             return;
+
+        if (_pendingOrder is { } pending)
+        {
+            if (pending.Sala.Name != sala.Name || pending.Sto.Id != sto.Id)
+                return;
+
+            if (_orderNeedsReview)
+                await ReviewPendingOrderAsync();
+            else
+                await ProcessPendingOrderAsync(false);
+
+            return;
+        }
 
         if (_moveSource != null && MovePanel.IsVisible)
         {
@@ -592,7 +617,7 @@ public partial class OrdersView : ContentView
 
     private void TableLongPressed(Sto sto)
     {
-        if (!_ready || !IsEnabled || IsSaving || !IsVisible || !MapContent.IsVisible || _moveSource != null ||
+        if (!_ready || !IsEnabled || IsSaving || _pendingOrder != null || !IsVisible || !MapContent.IsVisible || _moveSource != null ||
             _viewModel.OdabranaSala is not Sala sala || !sala.Buttons.Contains(sto))
             return;
 
@@ -899,7 +924,7 @@ public partial class OrdersView : ContentView
 
     private async Task DrainMapRefreshAsync()
     {
-        if (!_mapRefreshPending || _mapRefreshing || !_ready || IsSaving || !MapContent.IsVisible ||
+        if (!_mapRefreshPending || _mapRefreshing || !_ready || IsSaving || _pendingOrder != null || !MapContent.IsVisible ||
             _load is not { } load || CaupoSession.Client is not HttpClient client)
             return;
 
@@ -908,7 +933,7 @@ public partial class OrdersView : ContentView
 
         try
         {
-            while (_mapRefreshPending && !IsSaving && MapContent.IsVisible && ReferenceEquals(_load, load))
+            while (_mapRefreshPending && !IsSaving && _pendingOrder == null && MapContent.IsVisible && ReferenceEquals(_load, load))
             {
                 bool layout = _layoutRefreshPending;
                 _mapRefreshPending = _layoutRefreshPending = false;
@@ -977,7 +1002,7 @@ public partial class OrdersView : ContentView
                         _moveSource = (room, table);
                 }
 
-                if (SelectedLabel.IsVisible && _viewModel.OdabranaSala is Sala sala && _viewModel.OdabraniSto is Sto sto)
+                if (_pendingOrder == null && SelectedLabel.IsVisible && _viewModel.OdabranaSala is Sala sala && _viewModel.OdabraniSto is Sto sto)
                 {
                     var occupied = _viewModel.GetZauzetiSto(sto);
 
@@ -1058,62 +1083,173 @@ public partial class OrdersView : ContentView
 
     private async Task SaveDraftAsync(Sala sala, Sto sto)
     {
-        if (IsSaving || _draft is not OrderDraftViewModel draft || draft.Stavke.Count == 0 ||
-            CaupoSession.Client is not HttpClient client || !CaupoSession.IsAuthenticated)
+        if (IsSaving || _pendingOrder != null || _draft is not OrderDraftViewModel draft || draft.Stavke.Count == 0)
+            return;
+
+        _pendingOrder = (sala, sto, OrdersViewModel.CreateOrder(sala, sto, draft.Stavke));
+
+        await ProcessPendingOrderAsync(false);
+    }
+
+    private async Task CheckPendingOrderAsync()
+    {
+        if (IsSaving || !_orderStatusRequested || _pendingOrder == null || _orderNeedsReview ||
+            CaupoSession.Updates?.State != HubConnectionState.Connected)
+            return;
+
+        _orderStatusRequested = false;
+        await ProcessPendingOrderAsync(true);
+    }
+
+    private void ShowPendingOrderStatus(string message)
+    {
+        SelectedLabel.Text = message;
+        SelectedLabel.IsVisible = true;
+    }
+
+    private async Task ProcessPendingOrderAsync(bool statusOnly)
+    {
+        if (IsSaving || _orderNeedsReview || _pendingOrder is not { } pending ||
+            _draft is not OrderDraftViewModel draft || CaupoSession.Client is not HttpClient client ||
+            !CaupoSession.IsAuthenticated)
+            return;
+
+        IsSaving = true;
+        LoadingMessage.Text = statusOnly ? "Provjeravam narudžbu" : "Spremam narudžbu";
+        LoadingPanel.IsVisible = true;
+        LoadingIndicator.IsRunning = true;
+
+        try
+        {
+            OrdersViewModel.OrderSaveResult result;
+
+            try
+            {
+                result = await _viewModel.SaveOrderAsync(client, pending.Request, CaupoSession.Lifetime, statusOnly);
+
+                if (!IsCurrentOrderSession(client, draft))
+                    return;
+
+                if (statusOnly && result.Status == OrdersViewModel.OrderSaveStatus.NotReceived)
+                {
+                    Debug.WriteLine($"[CAUPO ORDER] Automatsko ponovno slanje zahtjeva {pending.Request.RequestId:N}.");
+
+                    LoadingMessage.Text = "Spremam narudžbu";
+
+                    result = await _viewModel.SaveOrderAsync(client, pending.Request, CaupoSession.Lifetime);
+                }
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                if (IsCurrentOrderSession(client, draft))
+                {
+                    Close();
+                    SessionExpired?.Invoke();
+                }
+
+                return;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[CAUPO ORDER] {ex.Message}");
+                result = new(OrdersViewModel.OrderSaveStatus.Unconfirmed, OrdersViewModel.UnconfirmedOrderMessage);
+            }
+
+            if (!IsCurrentOrderSession(client, draft))
+                return;
+
+            LoadingPanel.IsVisible = false;
+            LoadingIndicator.IsRunning = false;
+
+            switch (result.Status)
+            {
+                case OrdersViewModel.OrderSaveStatus.Saved:
+                    _pendingOrder = null;
+                    _orderStatusRequested = false;
+                    _refreshAfterMergePending = false;
+                    draft.Clear();
+
+                    await OpenDetailAsync(pending.Sala, pending.Sto, true);
+
+                    if (statusOnly && string.IsNullOrWhiteSpace(result.Message))
+                        MainPage.ShowToast("Narudžba je spremljena.");
+                    else if (!string.IsNullOrWhiteSpace(result.Message))
+                        await NotifyAsync(result.Message);
+
+                    break;
+
+                case OrdersViewModel.OrderSaveStatus.Rejected:
+                    Close();
+                    await NotifyAsync(result.Message);
+                    break;
+
+                case OrdersViewModel.OrderSaveStatus.Unknown:
+                    _orderNeedsReview = true;
+                    ShowPendingOrderStatus($"Provjerite stanje stola {pending.Sto.PrikazNaziva} na glavnoj kasi.");
+                    await NotifyAsync(result.Message);
+                    break;
+
+                default:
+                    ShowPendingOrderStatus($"Čekam potvrdu narudžbe za {pending.Sto.PrikazNaziva}.");
+
+                    if (!statusOnly)
+                    {
+                        _orderStatusRequested = true;
+                        await NotifyAsync(result.Message);
+                    }
+
+                    break;
+            }
+        }
+        finally
+        {
+            if (IsCurrentOrderSession(client, draft))
+            {
+                IsSaving = false;
+                LoadingPanel.IsVisible = false;
+                LoadingIndicator.IsRunning = false;
+
+                if (_orderStatusRequested)
+                    await CheckPendingOrderAsync();
+            }
+        }
+    }
+
+    private async Task ReviewPendingOrderAsync()
+    {
+        if (IsSaving || !_orderNeedsReview || _pendingOrder is not { } pending ||
+            _draft is not OrderDraftViewModel draft || CaupoSession.Client is not HttpClient client ||
+            Shell.Current?.CurrentPage is not Page page)
             return;
 
         IsSaving = true;
 
-        LoadingMessage.Text = "Spremam narudžbu";
-        LoadingPanel.IsVisible = true;
-        LoadingIndicator.IsRunning = true;
-
-        (bool Saved, string Message) result;
-
         try
         {
-            result = await _viewModel.SaveOrderAsync(client, sala, sto, draft.Stavke, CaupoSession.Lifetime);
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
-        {
-            if (IsCurrentOrderSession(client, draft))
+            string? answer = await page.DisplayActionSheetAsync(
+                $"Provjerite stanje stola {pending.Sto.PrikazNaziva} na glavnoj kasi.",
+                "Odustani", null, "Narudžba je spremljena", "Narudžba nije spremljena");
+
+            if (!IsCurrentOrderSession(client, draft))
+                return;
+
+            if (answer == "Narudžba je spremljena")
+            {
+                _pendingOrder = null;
+                _orderNeedsReview = _orderStatusRequested = false;
+                draft.Clear();
+                await OpenDetailAsync(pending.Sala, pending.Sto, true);
+            }
+            else if (answer == "Narudžba nije spremljena")
             {
                 Close();
-                SessionExpired?.Invoke();
             }
-
-            return;
         }
-        catch (Exception ex)
+        finally
         {
-            Debug.WriteLine($"[CAUPO ORDER] {ex}");
-
-            result = (false, OrdersViewModel.UnconfirmedOrderMessage);
+            if (IsCurrentOrderSession(client, draft))
+                IsSaving = false;
         }
-
-        if (!IsCurrentOrderSession(client, draft))
-            return;
-
-        IsSaving = false;
-
-        LoadingPanel.IsVisible = false;
-        LoadingIndicator.IsRunning = false;
-
-        _refreshAfterMergePending = false;
-
-        if (result.Saved)
-        {
-            draft.Clear();
-
-            await OpenDetailAsync(sala, sto, true);
-        }
-        else
-        {
-            Close();
-        }
-
-        if (!string.IsNullOrWhiteSpace(result.Message) && Shell.Current?.CurrentPage is Page page)
-            await page.DisplayAlertAsync("Narudžba", result.Message, "U redu");
     }
 
     private bool IsCurrentOrderSession(HttpClient client, OrderDraftViewModel draft) =>
@@ -1141,6 +1277,16 @@ public partial class OrdersView : ContentView
     {
         if (IsSaving || OrderDetail.IsBusy)
             return;
+
+        if (_pendingOrder != null)
+        {
+            if (_orderNeedsReview)
+                await ReviewPendingOrderAsync();
+            else
+                await NotifyAsync("Sačekajte potvrdu narudžbe ili ponovo dodirnite odabrani sto.");
+
+            return;
+        }
 
         if (_moveSource != null)
         {

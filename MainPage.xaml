@@ -38,7 +38,7 @@
 
             </Grid>
 
-            <!-- STAVKE RACUNA I UKUPNO -->
+            <!-- STAVKE RAČUNA I UKUPNO -->
 
             <Border x:Name="ReceiptPanel" Grid.Row="1" x:DataType="vm:OrderDraftViewModel" Style="{StaticResource ReceiptBorderStyle}" Padding="0">
 
@@ -139,7 +139,7 @@
 
             </Grid>
 
-            <!-- NARUDZBE, KOLICINA I RACUN -->
+            <!-- NARUDŽBE, KOLIČINA I RAČUN -->
 
             <Grid x:Name="QuantityPanel" Grid.Row="3" x:DataType="vm:OrderDraftViewModel" ColumnDefinitions="*,36,34,36,*" ColumnSpacing="4" ZIndex="1">
 
@@ -189,10 +189,10 @@
 
             <!-- DONJE KARTICE -->
 
-            <Grid Grid.Row="5" ColumnDefinitions="*,*,*" ColumnSpacing="4" ZIndex="1">
+            <Grid x:Name="ArticleTypePanel" Grid.Row="5" ColumnDefinitions="*,*,*,44" ColumnSpacing="4" ZIndex="1">
 
                 <Button Text="Piće" CommandParameter="0" Clicked="ArticleType_Clicked"
-                        MinimumHeightRequest="38" HeightRequest="38" Padding="0" Style="{StaticResource SecondaryButtonStyle}">
+                        MinimumHeightRequest="38" MinimumWidthRequest="0" HeightRequest="38" Padding="0" Style="{StaticResource SecondaryButtonStyle}">
                     <Button.Triggers>
                         <DataTrigger TargetType="Button" Binding="{Binding IsPice}" Value="True">
                             <Setter Property="Style" Value="{StaticResource PrimaryButtonStyle}"/>
@@ -201,7 +201,7 @@
                 </Button>
 
                 <Button Grid.Column="1" Text="Hrana" CommandParameter="1" Clicked="ArticleType_Clicked"
-                        MinimumHeightRequest="38" HeightRequest="38" Padding="0" Style="{StaticResource SecondaryButtonStyle}">
+                        MinimumHeightRequest="38" MinimumWidthRequest="0" HeightRequest="38" Padding="0" Style="{StaticResource SecondaryButtonStyle}">
                     <Button.Triggers>
                         <DataTrigger TargetType="Button" Binding="{Binding IsHrana}" Value="True">
                             <Setter Property="Style" Value="{StaticResource PrimaryButtonStyle}"/>
@@ -210,7 +210,7 @@
                 </Button>
 
                 <Button Grid.Column="2" Text="Ostalo" CommandParameter="2" Clicked="ArticleType_Clicked"
-                        MinimumHeightRequest="38" HeightRequest="38" Padding="0" Style="{StaticResource SecondaryButtonStyle}">
+                        MinimumHeightRequest="38" MinimumWidthRequest="0" HeightRequest="38" Padding="0" Style="{StaticResource SecondaryButtonStyle}">
                     <Button.Triggers>
                         <DataTrigger TargetType="Button" Binding="{Binding IsOstalo}" Value="True">
                             <Setter Property="Style" Value="{StaticResource PrimaryButtonStyle}"/>
@@ -218,20 +218,62 @@
                     </Button.Triggers>
                 </Button>
 
+                <Grid Grid.Column="3">
+
+                    <Button Clicked="OpenArticleSearch_Clicked" Padding="0" MinimumHeightRequest="0" MinimumWidthRequest="0" HeightRequest="38"
+                            Style="{StaticResource SecondaryButtonStyle}" SemanticProperties.Description="Pretraži artikle"/>
+
+                    <Path Data="M 10,2 A 8,8 0 1 0 10,18 A 8,8 0 1 0 10,2 M 16,16 L 23,23"
+                          Stroke="{AppThemeBinding Light={StaticResource LightGlobalFont}, Dark={StaticResource DarkGlobalFont}}"
+                          StrokeThickness="2" StrokeLineCap="Round" Aspect="Uniform" WidthRequest="19" HeightRequest="19"
+                          HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True"/>
+
+                </Grid>
+
+            </Grid>
+
+            <!-- PRETRAGA ARTIKALA -->
+
+            <Grid x:Name="ArticleSearchPanel" Grid.Row="5" ColumnDefinitions="*,44" ColumnSpacing="4" ZIndex="1" IsVisible="False">
+
+                <Border Style="{StaticResource OrderPickerBorderStyle}">
+
+                    <Entry x:Name="ArticleSearchEntry" Placeholder="Pretraži artikle..." FontSize="14" MinimumHeightRequest="0" HeightRequest="38"
+                           BackgroundColor="Transparent" ReturnType="Search" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
+                           HandlerChanged="Input_HandlerChanged" TextChanged="ArticleSearch_TextChanged"
+                           Focused="ArticleSearch_Focused" Completed="ArticleSearch_Completed"/>
+
+                </Border>
+
+                <Grid Grid.Column="1">
+
+                    <Button Clicked="CloseArticleSearch_Clicked" Padding="0" MinimumHeightRequest="0" MinimumWidthRequest="0" HeightRequest="38"
+                            Style="{StaticResource SecondaryButtonStyle}" SemanticProperties.Description="Zatvori pretragu"/>
+
+                    <Path Data="M 5,5 L 19,19 M 19,5 L 5,19"
+                          Stroke="{AppThemeBinding Light={StaticResource LightGlobalFont}, Dark={StaticResource DarkGlobalFont}}"
+                          StrokeThickness="2" StrokeLineCap="Round" Aspect="Uniform" WidthRequest="19" HeightRequest="19"
+                          HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True"/>
+
+                </Grid>
+
             </Grid>
 
         </Grid>
 
         <!-- LOADING OVERLAY -->
 
-        <Grid ZIndex="100" IsVisible="{Binding IsBusy}" InputTransparent="True">
+        <Grid ZIndex="100" IsVisible="{Binding IsBusy}" InputTransparent="True" BackgroundColor="#80000000">
 
             <Border HorizontalOptions="Center" VerticalOptions="Center" Style="{StaticResource ReceiptBorderStyle}" Padding="24,18">
 
                 <VerticalStackLayout Spacing="12" MinimumWidthRequest="140">
 
-                    <ActivityIndicator IsRunning="{Binding IsBusy}" WidthRequest="40" HeightRequest="40" HorizontalOptions="Center"/>
-                    <Label Text="{Binding StatusMessage}" FontSize="13" HorizontalTextAlignment="Center"/>
+                    <ActivityIndicator IsRunning="{Binding IsBusy}" WidthRequest="36" HeightRequest="36" HorizontalOptions="Center"
+                                       Color="{AppThemeBinding Light={StaticResource LightPrimary}, Dark={StaticResource DarkSuccess}}"/>
+
+                    <Label Text="{Binding StatusMessage}" FontSize="14" FontAttributes="Bold" HorizontalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource LightGlobalFont}, Dark={StaticResource DarkGlobalFont}}"/>
 
                 </VerticalStackLayout>
 
@@ -247,8 +289,11 @@
 
                 <VerticalStackLayout Spacing="12" MinimumWidthRequest="140">
 
-                    <ActivityIndicator x:Name="ReceiptBusyIndicator" WidthRequest="36" HeightRequest="36" HorizontalOptions="Center"/>
-                    <Label Text="Izdajem račun" FontSize="13" HorizontalTextAlignment="Center"/>
+                    <ActivityIndicator x:Name="ReceiptBusyIndicator" WidthRequest="36" HeightRequest="36" HorizontalOptions="Center"
+                                       Color="{AppThemeBinding Light={StaticResource LightPrimary}, Dark={StaticResource DarkSuccess}}"/>
+
+                    <Label Text="Izdajem račun" FontSize="14" FontAttributes="Bold" HorizontalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource LightGlobalFont}, Dark={StaticResource DarkGlobalFont}}"/>
 
                 </VerticalStackLayout>
 
